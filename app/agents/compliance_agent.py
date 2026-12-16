@@ -1,0 +1,642 @@
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+import re
+import time
+
+import httpx
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.models import Evaluation, Proposal, ReasoningStep, Violation
+from app.services.retrieval import RetrievedPolicyChunk, retrieve_relevant_chunks, tokenize
+
+FALLBACK_MODEL_NAME = "policypilot-rule-fallback-v1"
+VALID_RESULTS = {"compliant", "non_compliant", "needs_review"}
+VALID_SEVERITIES = {"low", "medium", "high", "critical"}
+
+MIN_EVIDENCE_SCORE = 0.08
+
+NEGATION_WORDS = {
+    "no", "not", "never", "without", "skip", "skipped", "disable", "disabled",
+    "lack", "lacks", "lacking", "missing", "omit", "omitted", "bypass",
+    "bypassed", "avoid", "exempt", "none",
+}
+
+UNSAFE_TERMS = {
+    "plaintext", "plain-text", "unencrypted", "cleartext", "clear-text",
+    "publicly", "unauthenticated", "shared-password", "hardcoded",
+}
+
+AMBIGUITY_MARKERS = (
+    "tbd",
+    "to be determined",
+    "to be decided",
+    "pending review",
+    "not yet decided",
+    "unclear",
+    "placeholder",
+    "later phase",
+)
+
+MANDATORY_MARKERS = ("must", "shall", "required", "mandatory", "requires")
+PROHIBITION_MARKERS = ("must not", "prohibited", "forbidden", "never", "shall not", "do not")
+
+CRITICAL_TERMS = {
+    "pii", "personal", "encrypt", "encryption", "aes-256", "aes", "password",
+    "credential", "secret", "plaintext", "unencrypted", "cleartext", "publicly",
+}
+HIGH_TERMS = {
+    "mfa", "multi-factor", "authentication", "tls", "tls-1.3", "https", "audit",
+    "consent", "authorization", "access", "backup", "retention",
+}
+
+
+@dataclass
+class DetectedViolationData:
+    policy_chunk_id: str
+    severity: str
+    description: str
+    recommendation: str
+
+
+@dataclass
+class ComplianceRunOutput:
+    evaluation: Evaluation
+    violations: list[Violation]
+    reasoning_steps: list[ReasoningStep]
+
+
+def _resolve_llm_config() -> tuple[str, str, str]:
+    """Return (provider, api_key, model_name) based on settings."""
+    provider = (settings.llm_provider or "auto").strip().lower()
+    if provider == "fallback":
+        return ("fallback", "", FALLBACK_MODEL_NAME)
+
+    if provider == "openai":
+        key = settings.openai_api_key or settings.llm_api_key
+        if key:
+            return ("openai", key, settings.llm_model or "gpt-4o-mini")
+        return ("fallback", "", FALLBACK_MODEL_NAME)
+
+    if provider == "gemini":
+        key = settings.gemini_api_key or settings.llm_api_key
+        if key:
+            return ("gemini", key, settings.llm_model or "gemini-2.5-flash")
+        return ("fallback", "", FALLBACK_MODEL_NAME)
+
+    # Auto mode: check OpenAI first, then Gemini, else fallback
+    if settings.openai_api_key:
+        return ("openai", settings.openai_api_key, settings.llm_model or "gpt-4o-mini")
+    if settings.gemini_api_key:
+        return ("gemini", settings.gemini_api_key, settings.llm_model or "gemini-2.5-flash")
+    if settings.llm_api_key:
+        return ("openai", settings.llm_api_key, settings.llm_model or "gpt-4o-mini")
+
+    return ("fallback", "", FALLBACK_MODEL_NAME)
+
+
+def _split_sentences(text: str) -> list[str]:
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
+
+
+def _determine_severity(terms: set[str], default: str = "medium") -> str:
+    if terms.intersection(CRITICAL_TERMS):
+        return "critical"
+    if terms.intersection(HIGH_TERMS):
+        return "high"
+    return default
+
+
+def _build_recommendation(chunk: RetrievedPolicyChunk, issue_terms: set[str]) -> str:
+    policy_label = chunk.policy_name
+    if chunk.section_ref:
+        policy_label = f"{policy_label} ({chunk.section_ref})"
+
+    if "mfa" in issue_terms or "multi-factor" in issue_terms or "authentication" in issue_terms:
+        return (
+            f"Enforce multi-factor authentication (MFA) and document authentication "
+            f"controls to satisfy {policy_label}."
+        )
+    if issue_terms.intersection({"encrypt", "encryption", "aes", "aes-256", "plaintext", "unencrypted", "cleartext"}):
+        return (
+            f"Encrypt all sensitive data at rest (e.g., AES-256) and remove plaintext "
+            f"storage to comply with {policy_label}."
+        )
+    if issue_terms.intersection({"tls", "https"}):
+        return (
+            f"Require encrypted transport (such as TLS 1.3 / HTTPS) for all data "
+            f"transmissions per {policy_label}."
+        )
+    if "audit" in issue_terms:
+        return f"Add regular access auditing and logging controls required by {policy_label}."
+    if "consent" in issue_terms:
+        return f"Document explicit user consent capture and tracking per {policy_label}."
+
+    return (
+        f"Update the proposal to explicitly satisfy the requirement in {policy_label}: "
+        f"\"{chunk.content[:140]}\""
+    )
+
+
+def _evaluate_with_fallback(
+    proposal: Proposal,
+    matches: list[RetrievedPolicyChunk],
+    total_active_chunks: int,
+) -> tuple[str, str, list[DetectedViolationData], list[tuple[str, str]]]:
+    """Deterministic compliance analyzer when no external LLM API key is used."""
+    proposal_text = "\n".join(p for p in (proposal.title, proposal.raw_text or "") if p)
+    proposal_lower = proposal_text.lower()
+    proposal_sentences = _split_sentences(proposal_text)
+    proposal_tokens = set(tokenize(proposal_text))
+
+    steps: list[tuple[str, str]] = []
+    violations: list[DetectedViolationData] = []
+
+    # Check if we have sufficient policy evidence
+    strong_matches = [m for m in matches if m.score >= MIN_EVIDENCE_SCORE]
+    if total_active_chunks == 0 or not strong_matches:
+        reason = (
+            "No active policy chunks exist in the database."
+            if total_active_chunks == 0
+            else f"No active policy chunks met the minimum evidence score ({MIN_EVIDENCE_SCORE})."
+        )
+        steps.append(
+            (
+                "insufficient_evidence",
+                f"{reason} Cannot reliably confirm compliance without inventing policy rules.",
+            )
+        )
+        summary = (
+            "Needs review: insufficient matching policy evidence was found to verify "
+            "compliance automatically. Please review manually or ensure relevant policies are active."
+        )
+        return ("needs_review", summary, [], steps)
+
+    seen_chunk_ids: set[str] = set()
+
+    for chunk in strong_matches:
+        chunk_tokens = set(tokenize(chunk.content))
+        shared_terms = chunk_tokens.intersection(proposal_tokens)
+        chunk_lower = chunk.content.lower()
+        policy_label = (
+            f"{chunk.policy_name} - {chunk.section_ref}"
+            if chunk.section_ref
+            else chunk.policy_name
+        )
+
+        # 1. Check proposal sentences for negations/unsafe practices tied to this chunk
+        chunk_violation_found = False
+        for sentence in proposal_sentences:
+            sent_lower = sentence.lower()
+            sent_raw_words = set(re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", sent_lower))
+            sent_tokens = set(tokenize(sentence))
+            sent_shared = sent_tokens.intersection(chunk_tokens)
+
+            has_negation = bool(sent_raw_words.intersection(NEGATION_WORDS))
+            has_unsafe = bool(sent_raw_words.intersection(UNSAFE_TERMS))
+
+            if (has_negation or has_unsafe) and (sent_shared or has_unsafe):
+                relevant_terms = sent_shared or sent_raw_words.intersection(UNSAFE_TERMS)
+                severity = _determine_severity(
+                    relevant_terms | sent_raw_words.intersection(UNSAFE_TERMS),
+                    default="high",
+                )
+                desc = (
+                    f"Potential conflict with {policy_label}: proposal states "
+                    f"\"{sentence}\" which contradicts policy requirement "
+                    f"\"{chunk.content[:180]}\"."
+                )
+                rec = _build_recommendation(chunk, relevant_terms | sent_raw_words)
+                if chunk.chunk_id not in seen_chunk_ids:
+                    violations.append(
+                        DetectedViolationData(
+                            policy_chunk_id=chunk.chunk_id,
+                            severity=severity,
+                            description=desc,
+                            recommendation=rec,
+                        )
+                    )
+                    seen_chunk_ids.add(chunk.chunk_id)
+                chunk_violation_found = True
+                steps.append(
+                    (
+                        "clause_analysis",
+                        f"[{policy_label}] (score={chunk.score}) Flagged {severity} violation from statement: \"{sentence}\".",
+                    )
+                )
+                break
+
+        if chunk_violation_found:
+            continue
+
+        # 2. Check prohibition clauses in policy ("must not", "prohibited", etc.)
+        is_prohibition = any(marker in chunk_lower for marker in PROHIBITION_MARKERS)
+        if is_prohibition and len(shared_terms) >= 2:
+            # Check if proposal mentions those terms without negation
+            for sentence in proposal_sentences:
+                sent_lower = sentence.lower()
+                sent_raw_words = set(re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", sent_lower))
+                sent_shared = set(tokenize(sentence)).intersection(chunk_tokens)
+                if len(sent_shared) >= 2 and not sent_raw_words.intersection(NEGATION_WORDS):
+                    severity = _determine_severity(sent_shared, default="high")
+                    desc = (
+                        f"Potential prohibited practice under {policy_label}: "
+                        f"proposal mentions \"{sentence}\" against prohibition "
+                        f"\"{chunk.content[:180]}\"."
+                    )
+                    rec = _build_recommendation(chunk, sent_shared)
+                    violations.append(
+                        DetectedViolationData(
+                            policy_chunk_id=chunk.chunk_id,
+                            severity=severity,
+                            description=desc,
+                            recommendation=rec,
+                        )
+                    )
+                    seen_chunk_ids.add(chunk.chunk_id)
+                    chunk_violation_found = True
+                    steps.append(
+                        (
+                            "clause_analysis",
+                            f"[{policy_label}] (score={chunk.score}) Flagged {severity} violation against prohibited-practice clause.",
+                        )
+                    )
+                    break
+
+        if chunk_violation_found:
+            continue
+
+        # 3. Check mandatory controls missing when policy chunk is strongly relevant
+        # Skip guessing missing controls on explicitly ambiguous/TBD drafts unless contradicted above
+        has_ambiguity = any(marker in proposal_lower for marker in AMBIGUITY_MARKERS)
+        is_mandatory = any(marker in chunk_lower for marker in MANDATORY_MARKERS)
+        canonical_map = {"encryption": "encrypt", "authentication": "authenticate"}
+        norm_chunk_controls = {
+            canonical_map.get(t, t) for t in chunk_tokens.intersection(CRITICAL_TERMS | HIGH_TERMS)
+        }
+        norm_proposal_tokens = {canonical_map.get(t, t) for t in proposal_tokens}
+        missing_controls = norm_chunk_controls - norm_proposal_tokens
+        if (
+            not has_ambiguity
+            and is_mandatory
+            and chunk.score >= 0.2
+            and missing_controls
+            and shared_terms
+        ):
+            severity = _determine_severity(missing_controls, default="medium")
+            missing_list = ", ".join(sorted(missing_controls))
+            desc = (
+                f"Missing mandatory control(s) ({missing_list}) required by {policy_label}: "
+                f"\"{chunk.content[:180]}\"."
+            )
+            rec = _build_recommendation(chunk, missing_controls)
+            violations.append(
+                DetectedViolationData(
+                    policy_chunk_id=chunk.chunk_id,
+                    severity=severity,
+                    description=desc,
+                    recommendation=rec,
+                )
+            )
+            seen_chunk_ids.add(chunk.chunk_id)
+            steps.append(
+                (
+                    "clause_analysis",
+                    f"[{policy_label}] (score={chunk.score}) Flagged {severity} violation: missing required control(s) {missing_list}.",
+                )
+            )
+            continue
+
+        steps.append(
+            (
+                "clause_analysis",
+                f"[{policy_label}] (score={chunk.score}) No direct violation detected; matched terms: {', '.join(chunk.matched_terms) or 'none'}.",
+            )
+        )
+
+    has_ambiguity = any(marker in proposal_lower for marker in AMBIGUITY_MARKERS)
+
+    if violations:
+        summary = (
+            f"Non-compliant: detected {len(violations)} policy violation(s) across "
+            f"{len(strong_matches)} matched active policy chunk(s)."
+        )
+        return ("non_compliant", summary, violations, steps)
+
+    if has_ambiguity:
+        steps.append(
+            (
+                "ambiguity_check",
+                "Proposal contains unresolved/placeholder terms (e.g., TBD or pending review) requiring human verification.",
+            )
+        )
+        summary = (
+            "Needs review: no explicit violations were detected, but the proposal contains "
+            "incomplete or undecided details (such as TBD/pending items) that require manual review."
+        )
+        return ("needs_review", summary, [], steps)
+
+    summary = (
+        f"Compliant: evaluated against {len(strong_matches)} relevant active policy chunk(s) "
+        f"with no policy violations detected."
+    )
+    return ("compliant", summary, [], steps)
+
+
+def _call_llm_evaluator(
+    provider: str,
+    api_key: str,
+    model_name: str,
+    proposal: Proposal,
+    matches: list[RetrievedPolicyChunk],
+) -> tuple[str, str, list[DetectedViolationData], list[tuple[str, str]]]:
+    """Call OpenAI or Gemini REST API and parse strict JSON evaluation output."""
+    chunks_payload = [
+        {
+            "chunk_id": m.chunk_id,
+            "policy_name": m.policy_name,
+            "section_ref": m.section_ref,
+            "score": m.score,
+            "content": m.content,
+        }
+        for m in matches
+    ]
+
+    system_prompt = (
+        "You are PolicyPilot, an AI compliance reviewer. Evaluate the proposal ONLY against "
+        "the provided policy chunks. Never invent policy rules or claim certainty without evidence. "
+        "If policy evidence is missing or proposal details are ambiguous/incomplete, return result='needs_review'. "
+        "Return strict JSON with keys: "
+        "result ('compliant' | 'non_compliant' | 'needs_review'), "
+        "summary (string), "
+        "violations (list of {policy_chunk_id, severity ('low'|'medium'|'high'|'critical'), description, recommendation}), "
+        "reasoning (list of short step strings)."
+    )
+    user_prompt = json.dumps(
+        {
+            "proposal_title": proposal.title,
+            "proposal_text": proposal.raw_text,
+            "retrieved_policy_chunks": chunks_payload,
+        }
+    )
+
+    timeout = settings.llm_timeout_seconds
+    if provider == "openai":
+        response = httpx.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "model": model_name,
+                "response_format": {"type": "json_object"},
+                "temperature": 0.1,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            },
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        raw_content = response.json()["choices"][0]["message"]["content"]
+    elif provider == "gemini":
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model_name}:generateContent?key={api_key}"
+        )
+        response = httpx.post(
+            url,
+            json={
+                "contents": [
+                    {"parts": [{"text": f"{system_prompt}\n\n{user_prompt}"}]}
+                ],
+                "generationConfig": {
+                    "responseMimeType": "application/json",
+                    "temperature": 0.1,
+                },
+            },
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        raw_content = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+    else:
+        raise ValueError(f"Unsupported LLM provider: {provider}")
+
+    parsed = json.loads(raw_content)
+    result = str(parsed.get("result", "needs_review")).strip().lower()
+    if result not in VALID_RESULTS:
+        result = "needs_review"
+
+    summary = str(parsed.get("summary") or "Compliance evaluation completed.").strip()
+    valid_chunk_ids = {m.chunk_id for m in matches}
+
+    parsed_violations: list[DetectedViolationData] = []
+    for item in parsed.get("violations") or []:
+        chunk_id = item.get("policy_chunk_id")
+        if chunk_id not in valid_chunk_ids:
+            continue
+        severity = str(item.get("severity", "medium")).strip().lower()
+        if severity not in VALID_SEVERITIES:
+            severity = "medium"
+        description = str(item.get("description") or "").strip()
+        if not description:
+            continue
+        recommendation = str(item.get("recommendation") or "").strip() or None
+        parsed_violations.append(
+            DetectedViolationData(
+                policy_chunk_id=chunk_id,
+                severity=severity,
+                description=description,
+                recommendation=recommendation or "Review and align proposal with the cited policy clause.",
+            )
+        )
+
+    if parsed_violations and result == "compliant":
+        result = "non_compliant"
+
+    steps = [
+        ("llm_evaluation", str(note).strip())
+        for note in (parsed.get("reasoning") or [])
+        if str(note).strip()
+    ]
+    return (result, summary, parsed_violations, steps)
+
+
+def run_compliance_evaluation(
+    db: Session,
+    proposal: Proposal,
+    top_k: int = 5,
+    category: str | None = None,
+    allow_llm_fallback: bool = True,
+) -> ComplianceRunOutput:
+    """Execute end-to-end compliance review and persist evaluation, violations, and steps."""
+    start_time = time.perf_counter()
+    provider, api_key, model_name = _resolve_llm_config()
+
+    evaluation = Evaluation(
+        proposal_id=proposal.id,
+        status="running",
+        model_name=model_name,
+    )
+    db.add(evaluation)
+    db.flush()
+
+    ordered_steps: list[tuple[str, str]] = []
+
+    try:
+        if not proposal.raw_text or not proposal.raw_text.strip():
+            raise ValueError("Proposal has no readable text to evaluate")
+
+        word_count = len(proposal.raw_text.split())
+        ordered_steps.append(
+            (
+                "input_validation",
+                f"Validated proposal '{proposal.title}' ({word_count} words) for compliance review.",
+            )
+        )
+
+        query_text = "\n".join(
+            part for part in (proposal.title, proposal.raw_text) if part
+        )
+        retrieval = retrieve_relevant_chunks(
+            db=db,
+            query_text=query_text,
+            top_k=top_k,
+            min_score=0.01,
+            category=category,
+        )
+
+        if retrieval.matches:
+            match_labels = "; ".join(
+                f"{m.policy_name} ({m.section_ref or 'general'}, score={m.score})"
+                for m in retrieval.matches
+            )
+            ordered_steps.append(
+                (
+                    "policy_retrieval",
+                    f"Searched {retrieval.total_active_chunks} active policy chunk(s) and retrieved {len(retrieval.matches)} match(es): {match_labels}.",
+                )
+            )
+        else:
+            ordered_steps.append(
+                (
+                    "policy_retrieval",
+                    f"Searched {retrieval.total_active_chunks} active policy chunk(s); 0 relevant matches found.",
+                )
+            )
+
+        if provider in {"openai", "gemini"} and retrieval.matches:
+            try:
+                result, summary, violation_items, eval_steps = _call_llm_evaluator(
+                    provider=provider,
+                    api_key=api_key,
+                    model_name=model_name,
+                    proposal=proposal,
+                    matches=retrieval.matches,
+                )
+            except Exception as llm_exc:
+                if not allow_llm_fallback:
+                    raise
+                ordered_steps.append(
+                    (
+                        "llm_fallback",
+                        f"External LLM call ({model_name}) failed ({llm_exc}); switched to built-in deterministic fallback.",
+                    )
+                )
+                evaluation.model_name = FALLBACK_MODEL_NAME
+                result, summary, violation_items, eval_steps = _evaluate_with_fallback(
+                    proposal=proposal,
+                    matches=retrieval.matches,
+                    total_active_chunks=retrieval.total_active_chunks,
+                )
+        else:
+            if provider in {"openai", "gemini"} and not retrieval.matches:
+                # Avoid unnecessary external LLM call when no policy evidence exists
+                evaluation.model_name = FALLBACK_MODEL_NAME
+            result, summary, violation_items, eval_steps = _evaluate_with_fallback(
+                proposal=proposal,
+                matches=retrieval.matches,
+                total_active_chunks=retrieval.total_active_chunks,
+            )
+
+        ordered_steps.extend(eval_steps)
+        ordered_steps.append(
+            (
+                "decision_summary",
+                f"Final outcome: '{result}' with {len(violation_items)} violation(s). {summary}",
+            )
+        )
+
+        db_violations = [
+            Violation(
+                evaluation_id=evaluation.id,
+                policy_chunk_id=v.policy_chunk_id,
+                severity=v.severity,
+                description=v.description,
+                recommendation=v.recommendation,
+            )
+            for v in violation_items
+        ]
+        if db_violations:
+            db.add_all(db_violations)
+
+        db_steps = [
+            ReasoningStep(
+                evaluation_id=evaluation.id,
+                step_order=idx,
+                step_type=step_type,
+                content=content,
+            )
+            for idx, (step_type, content) in enumerate(ordered_steps, start=1)
+        ]
+        db.add_all(db_steps)
+
+        evaluation.status = "completed"
+        evaluation.result = result
+        evaluation.summary = summary
+        evaluation.duration_ms = max(1, int((time.perf_counter() - start_time) * 1000))
+        evaluation.completed_at = datetime.now(timezone.utc)
+
+        db.commit()
+        db.refresh(evaluation)
+        for v in db_violations:
+            db.refresh(v)
+        for s in db_steps:
+            db.refresh(s)
+
+        return ComplianceRunOutput(
+            evaluation=evaluation,
+            violations=db_violations,
+            reasoning_steps=db_steps,
+        )
+
+    except Exception as exc:
+        ordered_steps.append(("error", f"Evaluation failed: {exc}"))
+        db_steps = [
+            ReasoningStep(
+                evaluation_id=evaluation.id,
+                step_order=idx,
+                step_type=step_type,
+                content=content,
+            )
+            for idx, (step_type, content) in enumerate(ordered_steps, start=1)
+        ]
+        db.add_all(db_steps)
+
+        evaluation.status = "failed"
+        evaluation.result = None
+        evaluation.error_message = str(exc)[:2000]
+        evaluation.summary = "Evaluation failed due to a processing error."
+        evaluation.duration_ms = max(1, int((time.perf_counter() - start_time) * 1000))
+        evaluation.completed_at = datetime.now(timezone.utc)
+
+        db.commit()
+        db.refresh(evaluation)
+        for s in db_steps:
+            db.refresh(s)
+
+        return ComplianceRunOutput(
+            evaluation=evaluation,
+            violations=[],
+            reasoning_steps=db_steps,
+        )
