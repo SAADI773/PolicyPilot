@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { ComplianceGauge } from './MetricsPrimitives';
 import { PolicyPilotLogo } from './PolicyPilotLogo';
+import { TeamAvatar } from './TeamAvatar';
+import { TeamNetwork } from './TeamNetwork';
 
 interface LandingScreenProps {
   onEnterStudio: () => void;
@@ -67,44 +69,38 @@ const TEAM = [
   {
     name: 'Saad Hassan',
     role: 'Team Lead',
-    initials: 'SH',
-    accent: 'from-indigo-500 to-violet-600',
-    text: 'Leads overall management, coordination, decision-making, and final project supervision.',
+    tone: 'indigo',
+    text: 'Leads project strategy, team coordination, and execution.',
   },
   {
     name: 'Areeba Saddique',
-    role: 'Co-Lead & UI/UX Designer',
-    initials: 'AS',
-    accent: 'from-violet-500 to-fuchsia-600',
-    text: 'Owns UI and UX design, frontend development, page layouts, and visual consistency.',
+    role: 'Co-Lead, Frontend Developer & UI/UX Designer',
+    tone: 'violet',
+    text: 'Coordinates the team, develops and enhances the frontend, and leads UI/UX design.',
   },
   {
     name: 'Alina Ali',
-    role: 'Backend & Technical Development',
-    initials: 'AA',
-    accent: 'from-cyan-500 to-sky-600',
-    text: 'Builds backend development, database management, and API integration, with duties shared by strengths.',
+    role: 'Backend & Technical Developer',
+    tone: 'indigo',
+    text: 'Develops backend systems, databases, and APIs.',
   },
   {
     name: 'Muntaha Bano',
-    role: 'Backend & Technical Development',
-    initials: 'MB',
-    accent: 'from-teal-500 to-emerald-600',
-    text: 'Builds backend development, database management, and API integration, with duties shared by strengths.',
+    role: 'Backend & Technical Developer',
+    tone: 'violet',
+    text: 'Handles backend development, system integration, and API connectivity.',
   },
   {
     name: 'Hassan',
     role: 'Frontend Developer',
-    initials: 'HA',
-    accent: 'from-amber-500 to-orange-600',
-    text: 'Builds interactive features, frontend functionality, and responsive design.',
+    tone: 'indigo',
+    text: 'Builds interactive features and responsive interfaces.',
   },
   {
     name: 'Maryam Sheikh',
     role: 'Research & Demo Coordinator',
-    initials: 'MS',
-    accent: 'from-rose-500 to-pink-600',
-    text: 'Handles research, presentation slides, project demonstration, and explains the problem statement and proposed solution.',
+    tone: 'violet',
+    text: 'Manages research, documentation, presentations, and demos.',
   },
 ] as const;
 
@@ -817,39 +813,65 @@ export function LandingScreen({
               </p>
             </div>
 
-            <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-5 reveal reveal-delay-1">
-              {TEAM.map((member) => (
-                <article
-                  key={member.name}
-                  className="group rounded-3xl border border-slate-200/80 dark:border-white/[0.08] bg-white/80 dark:bg-white/[0.03] p-6 hover:-translate-y-1 hover:shadow-xl hover:shadow-indigo-500/10 hover:border-indigo-500/30 transition-all duration-300"
-                >
-                  <div className="flex items-center gap-4">
-                    <span
-                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${member.accent} font-mono text-sm font-bold text-white shadow-lg shadow-indigo-500/20`}
-                      aria-hidden="true"
-                    >
-                      {member.initials}
-                    </span>
-                    <div className="min-w-0">
-                      <h3 className="text-base font-bold tracking-tight">
-                        {member.name}
-                      </h3>
-                      <p className="mt-1 text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                        {member.role}
-                      </p>
+            <div className="relative mt-10 reveal reveal-delay-1">
+              {/* AI neural-network layer between the team cards */}
+              <TeamNetwork />
+
+              <div className="relative z-10 grid auto-rows-fr sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {TEAM.map((member, index) => (
+                  <article
+                    key={member.name}
+                    className="group relative flex h-full flex-col rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-white/85 dark:bg-[#0B1020]/85 backdrop-blur-sm p-5 hover:-translate-y-1 hover:shadow-xl hover:shadow-indigo-500/10 hover:border-indigo-500/30 transition-all duration-300"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <span
+                        className="team-avatar-3d inline-flex shrink-0"
+                        aria-hidden="true"
+                      >
+                        <span
+                          className="team-avatar-float inline-flex"
+                          style={{ animationDelay: `${index * 0.6}s` }}
+                        >
+                          <span
+                            className={`team-avatar-tile avatar-tone-${member.tone} flex h-[60px] w-[60px] items-center justify-center rounded-[18px]`}
+                          >
+                            <span className="team-avatar-halo" />
+                            <TeamAvatar
+                              variant={index}
+                              className="relative z-10 h-[58px] w-[58px]"
+                            />
+                            <span
+                              className="team-avatar-shine"
+                              style={{ animationDelay: `${index * 0.6}s` }}
+                            />
+                          </span>
+                        </span>
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-[15px] font-semibold tracking-tight">
+                          {member.name}
+                        </h3>
+                        <p className="mt-1 text-xs font-medium leading-snug text-indigo-600 dark:text-indigo-300">
+                          {member.role}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <p className="mt-4 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    {member.text}
-                  </p>
-                </article>
-              ))}
+                    <p className="mt-3 text-[13.5px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                      {member.text}
+                    </p>
+                  </article>
+                ))}
+              </div>
             </div>
 
-            <p className="mt-8 text-center text-xs text-slate-500 dark:text-slate-400">
-              Everyone collaborates and supports each other to ensure smooth
-              execution.
-            </p>
+            <div className="mt-10 flex items-center justify-center gap-3 text-center">
+              <span className="hidden h-px w-10 bg-gradient-to-r from-transparent to-indigo-400/70 sm:block dark:to-indigo-300/60" />
+              <p className="text-sm sm:text-[15px] font-semibold tracking-tight text-slate-600 dark:text-slate-300">
+                United by innovation, driven by collaboration — building
+                smarter compliance together.
+              </p>
+              <span className="hidden h-px w-10 bg-gradient-to-l from-transparent to-indigo-400/70 sm:block dark:to-indigo-300/60" />
+            </div>
           </div>
         </section>
 
