@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: policypilot-api
+    runtime: python
+    plan: free
+    branch: backend-policypilot
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: policypilot
+      - key: DB_SSL_ENABLED
+        value: "true"
+      - key: DB_SSL_CA
+        value: isrgrootx1.pem
+      - key: DB_SSL_VERIFY_IDENTITY
+        value: "true"
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "60"
+      - key: CORS_ORIGINS
+        value: http://localhost:5173,http://localhost:3000
+      - key: LLM_PROVIDER
+        value: auto
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        value: gpt-4o-mini
+      - key: LLM_TIMEOUT_SECONDS
+        value: "30"

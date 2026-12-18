@@ -9,3 +9,5 @@ __pycache__/
 .coverage
 *.log
 *.db
+*.sql
+policypilot_backup*
