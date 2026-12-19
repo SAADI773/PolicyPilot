@@ -1,157 +1,89 @@
-# PolicyPilot
+# 🛡️ PolicyPilot
 
-### AI-Powered Compliance Automation
+**AI-Powered Compliance, Made Simple.** Draft → Verify → Show → Fix.
 
-PolicyPilot is an intelligent AI agent system designed to automate compliance reviews by evaluating business decisions and documents against predefined rules, policies, and regulatory requirements.
+PolicyPilot checks a business proposal against a set of rules, flags violations *before* they become problems, and shows the full reasoning trail so the result can be trusted. This repo is a working **MVP demo** built with Streamlit, for the procurement domain.
 
-The platform uses a multi-agent architecture in which a **Worker Agent** prepares proposals and a **Policy Agent** validates them against a knowledge base in real time. Users receive clear compliance results along with a transparent reasoning trail explaining how each decision was evaluated.
+> **Decision support only.** Not legal advice. Rules in this repo are illustrative samples, not real regulations. A human should confirm high-stakes decisions.
 
-PolicyPilot transforms time-consuming manual compliance checks into an automated review process designed to deliver results in approximately 10 seconds.
+## What it does
 
----
+| Component | Role |
+|---|---|
+| **Worker Agent** | Drafts a proposal from a short prompt, and revises it (Auto-fix) from the Policy Agent's findings. It never invents approvals: anything that needs real evidence is written as `[PENDING: ...]`. |
+| **Policy Agent** | Checks the draft against 20 sample procurement rules and returns Pass / Violation / Needs Review per rule, with severity, the cited rule, the draft passage and a suggested fix. |
+| **Transparent UI** | Status badge, Reasoning Trail, Findings (draft passage next to rule text), Applicable Rules table, report download. |
 
-## Project Overview
+**Statuses:** `Compliant` · `Violations Found` · `Needs Review` · `Out of Scope` (no rule covers the document, so a false "Compliant" is never shown).
 
-Traditional compliance reviews often require significant time, manual effort, and specialized knowledge. PolicyPilot addresses these challenges through AI-driven automation.
+**Trust features:** every violation must cite a real rule (validated in code), `[PENDING]` is never treated as done, rules whose trigger is absent are marked Not Applicable by code, and contradictory lines ("approved" + `[PENDING]`) trigger a warning.
 
-The system helps organizations identify potential policy violations before they become operational or regulatory problems.
+## Demo flow (about 2 minutes)
 
-### Key Objectives
+1. Sidebar → **Load sample proposal** → **Check Compliance** → red *Violations Found*.
+2. Open **Findings** to see the draft passage beside the exact rule text.
+3. **Auto-fix** → the Worker fixes what it can; real approvals stay `[PENDING]` → *Needs Review*.
+4. A human replaces the placeholders with real evidence → **Check** again → green *Compliant*.
+5. Try random text (e.g. a lunch menu) → *Out of Scope*.
 
-- Automate business compliance reviews.
-- Identify policy violations before approval.
-- Validate proposals against relevant regulations.
-- Provide transparent and explainable AI decisions.
-- Reduce the time required for manual compliance checks.
+## Run locally
 
----
+```bash
+pip install -r requirements.txt
+streamlit run app.py          # Windows: py -m streamlit run app.py
+```
 
-## System Architecture
+- **Demo mode** (default): no key needed, offline keyword-based checks.
+- **Groq mode:** copy `.env.example` to `.env` and set `GROQ_API_KEY`. Never commit `.env`.
 
-PolicyPilot operates through three major components:
+## Deploy on Streamlit Community Cloud
 
-### 1. Worker Agent
+1. Push this repo to GitHub (files in the repo root).
+2. share.streamlit.io → **Create app** → pick the repo, branch `main`, main file `app.py`.
+3. **Advanced settings → Secrets:**
+   ```toml
+   GROQ_API_KEY = "your_key"
+   POLICYPILOT_MODEL = "openai/gpt-oss-120b"
+   ```
+4. Deploy. Do not upload real confidential documents to a public demo.
 
-The Worker Agent is responsible for preparing business proposals and documents for compliance evaluation.
+## Project structure
 
-Responsibilities:
-- Generate or process business proposals.
-- Structure information for policy evaluation.
-- Submit proposals to the Policy Agent.
+```
+app.py           Streamlit UI
+agents.py        Worker Agent, Policy Agent, status logic, guards
+demo_checks.py   Offline rule-based checker (Demo mode) + rule trigger logic
+rules.py         20 sample procurement rules (PRD Appendix A)
+requirements.txt Python dependencies
+.env.example     Template for your API key (copy to .env)
+```
 
-### 2. Policy Agent
+## Known limitations (MVP)
 
-The Policy Agent evaluates submitted proposals against a predefined policy knowledge base.
+- Text input only: no PDF/DOCX upload, no admin rule upload, no rule versioning yet.
+- History lives only in the browser session; there is no persistent audit log or user accounts.
+- Demo mode is keyword-based; Groq mode depends on the model and can vary between runs.
+- Accuracy targets from the PRD (recall, false alarms) have not been measured on a test set yet.
+- Draft text is sent to the Groq API in AI mode.
 
-Responsibilities:
-- Retrieve relevant policies and regulations.
-- Analyze proposals against applicable rules.
-- Identify potential violations.
-- Generate compliance assessments.
-- Provide explanations for flagged issues.
+## Roadmap
 
-### 3. Transparent User Interface
+**Phase 1: Now (demo / MVP, done)**
+- Worker Agent + Policy Agent, 20 sample procurement rules, Groq or offline Demo mode
+- Status badge, Reasoning Trail, Findings, Applicable Rules, `.md` report download
+- Honesty guards: no invented approvals, `[PENDING]` is never "done", Out of Scope instead of false Compliant
 
-The interface presents the results of the compliance evaluation in an understandable format.
+**Phase 2: Next ~1 month (make it measurable and persistent)**
+- Seeded-violation test set (20 to 30 proposals) to measure recall and false alarms against the PRD targets (90% / 10%)
+- PDF and DOCX upload (FR-3), PDF report export (FR-17)
+- Persistent audit history in a database (FR-21)
+- Wrap `agents.py` in a FastAPI service so any frontend can call it (`POST /check`)
+- Prompt-injection test cases; tune prompts from reviewer feedback
 
-Responsibilities:
-- Display compliance status.
-- Highlight detected violations.
-- Show applicable policies.
-- Present the AI reasoning trail.
-- Help users understand the evaluation results.
-
----
-
-## How It Works
-
-The PolicyPilot workflow follows these steps:
-
-1. **Proposal Submission:** A business decision or document is submitted.
-2. **Worker Agent:** The agent prepares the proposal for evaluation.
-3. **Policy Verification:** The Policy Agent checks the proposal against the knowledge base.
-4. **Violation Detection:** Potential policy conflicts are identified.
-5. **Reasoning Generation:** The system provides explanations and relevant policy references.
-6. **Results Display:** The interface presents the compliance assessment.
-
----
-
-## Key Features
-
-- **Multi-Agent Architecture:** Specialized AI agents collaborate to perform compliance tasks.
-- **Real-Time Policy Verification:** Evaluates proposals against an available policy knowledge base.
-- **Automated Violation Detection:** Identifies potential conflicts with predefined rules.
-- **Explainable AI:** Provides a reasoning trail behind compliance decisions.
-- **Document Analysis:** Supports compliance evaluation of business documents.
-- **Faster Reviews:** Targets approximately 10-second automated evaluations.
-
----
-
-## Technology Stack
-
-The technology stack will depend on the implementation and development requirements.
-
-Potential technologies include:
-
-- **AI and LLMs:** Intelligent reasoning and policy evaluation.
-- **Agent Framework:** Multi-agent coordination.
-- **Backend:** API services and business logic.
-- **Knowledge Base:** Regulatory documents and policy storage.
-- **Database:** Structured data and policy management.
-- **Frontend:** Interactive compliance dashboard.
-
----
-
-## Example Use Case
-
-Consider a company preparing a new business proposal.
-
-Without PolicyPilot:
-- A compliance team manually reviews the proposal.
-- Relevant regulations are identified.
-- Potential violations are checked.
-- A compliance decision is prepared.
-
-With PolicyPilot:
-- The Worker Agent prepares the proposal.
-- The Policy Agent checks applicable regulations.
-- Potential violations are flagged.
-- The reasoning trail is displayed to the user.
-
-The result is a faster and more transparent compliance review.
-
----
-
-## Project Vision
-
-Our vision is to make compliance verification faster, more accessible, and more transparent through intelligent AI agents.
-
-PolicyPilot aims to help businesses make informed decisions while reducing the risks associated with regulatory and policy violations.
-
-**Smarter Decisions. Stronger Compliance.**
-
----
-
-## Important Disclaimer
-
-PolicyPilot is an AI-assisted compliance tool. Its assessments are intended to support human decision-making and should not be treated as a substitute for professional legal advice or formal regulatory approval.
-
----
-
-## Project Status
-
-Development in progress.
-
-More features, integrations, and implementation details will be documented as the project evolves.
-
----
-
-## Contribution
-
-Contributions, suggestions, and improvements are welcome.
-
-If you are interested in contributing to AI agents, automation, compliance technology, or open-source development, feel free to explore the project and submit improvements.
-
----
-
-**PolicyPilot — AI-Powered Compliance, Made Simple.**
+**Phase 3: Before a real launch (production)**
+- Login and roles: employee, reviewer, admin
+- Admin rule upload with sections, indexing, retrieval and rule versions (FR-19, FR-20)
+- Real regulations and company policies instead of sample rules
+- Production frontend (React/Next.js) on top of the API; Streamlit stays as an internal tool if useful
+- Private hosting, encryption at rest, and a data-privacy agreement with the AI provider
+- Human comment / override on findings, recorded in the audit log (FR-22)
