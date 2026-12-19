@@ -199,3 +199,127 @@ def test_evaluate_endpoints_return_502_with_saved_failed_body(client, SessionLoc
             assert ev is not None and ev.status == "failed"
     finally:
         db.close()
+
+
+def test_gemini_success_resolves_supported_model_and_uses_header(
+    client, SessionLocal, monkeypatch
+):
+    from app.agents.compliance_agent import DEFAULT_GEMINI_MODEL, _resolve_llm_config
+    from app.models import PolicyChunk
+
+    _, own_hdr, _, prop_id, _ = _seed_users_and_violation(client, SessionLocal, monkeypatch)
+    fake_key = "AIzaFakeGeminiSuccessKey12345"
+
+    db = SessionLocal()
+    try:
+        chunk_id = db.query(PolicyChunk).first().id
+    finally:
+        db.close()
+
+    # Empty model, retired gemini-2.5-flash, and models/-prefixed ID all resolve cleanly
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    monkeypatch.setattr(settings, "gemini_api_key", fake_key)
+    for configured in ("", "gemini-2.5-flash", f"models/{DEFAULT_GEMINI_MODEL}"):
+        monkeypatch.setattr(settings, "llm_model", configured)
+        assert _resolve_llm_config() == ("gemini", fake_key, DEFAULT_GEMINI_MODEL)
+
+    captured: list[tuple[str, dict, dict]] = []
+
+    class _OkResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": (
+                                        '{"result": "non_compliant", '
+                                        '"summary": "Plaintext PII violates policy.", '
+                                        '"violations": [{"policy_chunk_id": "' + chunk_id + '", '
+                                        '"severity": "high", '
+                                        '"description": "PII stored in plaintext.", '
+                                        '"recommendation": "Encrypt with AES-256."}], '
+                                        '"reasoning": ["Verified encryption policy."]}'
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+
+    def fake_post(url, *args, **kwargs):
+        captured.append((url, kwargs.get("headers") or {}, kwargs.get("json") or {}))
+        return _OkResponse()
+
+    monkeypatch.setattr(settings, "llm_model", "gemini-2.5-flash")
+    monkeypatch.setattr("app.agents.compliance_agent.httpx.post", fake_post)
+
+    res = client.post(f"/api/proposals/{prop_id}/evaluate", headers=own_hdr)
+    assert res.status_code == 201, res.text
+    body = res.json()
+    assert body["status"] == "completed"
+    assert body["result"] == "non_compliant"
+    assert body["model_name"] == DEFAULT_GEMINI_MODEL
+    assert len(body["violations"]) == 1
+    assert body["violations"][0]["policy_chunk_id"] == chunk_id
+
+    assert len(captured) == 1
+    url, headers, payload = captured[0]
+    assert url == f"https://generativelanguage.googleapis.com/v1beta/models/{DEFAULT_GEMINI_MODEL}:generateContent"
+    assert "key=" not in url
+    assert fake_key not in url
+    assert headers.get("x-goog-api-key") == fake_key
+    assert payload["generationConfig"]["responseMimeType"] == "application/json"
+
+
+def test_gemini_404_marks_failed_returns_502_and_sanitizes(
+    client, SessionLocal, monkeypatch
+):
+    _, own_hdr, _, prop_id, _ = _seed_users_and_violation(client, SessionLocal, monkeypatch)
+    fake_key = "AIzaFakeGemini404Key987654321"
+    missing_model = "gemini-does-not-exist"
+    captured: list[tuple[str, dict]] = []
+
+    def fake_post(url, *args, **kwargs):
+        captured.append((url, kwargs.get("headers") or {}))
+        req = httpx.Request("POST", f"{url}?key={fake_key}")
+        resp = httpx.Response(404, request=req)
+        raise httpx.HTTPStatusError(
+            f"Client error '404 Not Found' for url '{url}?key={fake_key}'",
+            request=req,
+            response=resp,
+        )
+
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    monkeypatch.setattr(settings, "gemini_api_key", fake_key)
+    monkeypatch.setattr(settings, "llm_model", missing_model)
+    monkeypatch.setattr("app.agents.compliance_agent.httpx.post", fake_post)
+
+    res = client.post(f"/api/proposals/{prop_id}/evaluate", headers=own_hdr)
+    assert res.status_code == 502
+    body = res.json()
+    assert body["status"] == "failed"
+    assert body["result"] is None
+    assert body["compliance_score"] is None
+    assert body["model_name"] == missing_model
+    assert body["violations"] == []
+    assert fake_key not in res.text
+    assert "http" not in (body["error_message"] or "").lower()
+
+    assert len(captured) == 1
+    assert captured[0][0] == f"https://generativelanguage.googleapis.com/v1beta/models/{missing_model}:generateContent"
+    assert captured[0][1].get("x-goog-api-key") == fake_key
+
+    db = SessionLocal()
+    try:
+        saved = db.query(Evaluation).filter(Evaluation.id == body["id"]).first()
+        assert saved is not None
+        assert saved.status == "failed"
+        assert fake_key not in (saved.error_message or "")
+    finally:
+        db.close()

@@ -1,7 +1,8 @@
 
+from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import CHAR, String, Integer, Float, Text, ForeignKey, Enum
+from sqlalchemy import CHAR, DateTime, String, Integer, Float, Text, ForeignKey, Enum
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -69,6 +70,18 @@ class Violation(Base):
 
     decision_note: Mapped[str | None] = mapped_column(
         Text, nullable=True
+    )
+
+    reviewed_by: Mapped[str | None] = mapped_column(
+        CHAR(36), nullable=True
+    )
+
+    reviewed_by_email: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
     )
 
     description: Mapped[str] = mapped_column(

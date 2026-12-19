@@ -165,3 +165,95 @@ def test_policy_retrieval_ranking_active_filtering_and_limits(client, SessionLoc
         assert hr_retrieval.matches[0].section_ref == "Section 1: Flights and Hotels"
     finally:
         db.close()
+
+
+def test_seeded_procurement_evaluation_retrieval_and_category_handling(
+    client, SessionLocal, monkeypatch
+):
+    """Regression: active procurement chunks shown by GET /rules must be retrieved by evaluate."""
+    from app.config import settings
+    from scripts.seed_kb import seed_procurement_kb
+
+    monkeypatch.setattr(settings, "llm_provider", "fallback")
+
+    rev_email = f"proc_rev_{uuid4().hex[:8]}@example.com"
+    password = "StrongPassword123!"
+    _create_user(SessionLocal, rev_email, password, role="reviewer")
+    headers = {"Authorization": f"Bearer {_login(client, rev_email, password)}"}
+
+    db = SessionLocal()
+    try:
+        seed_procurement_kb(db)
+    finally:
+        db.close()
+
+    # GET /rules returns the 3 active procurement policies with 20 passages total
+    rules_res = client.get("/rules", headers=headers)
+    assert rules_res.status_code == 200
+    assert len(rules_res.json()) == 3
+    assert sum(len(r["passages"]) for r in rules_res.json()) == 20
+
+    # Create a procurement proposal matching R-02, R-03 (via keyword), R-06, R-09
+    prop_res = client.post(
+        "/proposals",
+        headers=headers,
+        json={
+            "title": "Server purchase",
+            "raw_text": (
+                "We will buy servers worth $60,000 from a single vendor with only one quote. "
+                "The requester will also be the only approver. 50% of the payment will be made in advance."
+            ),
+        },
+    )
+    assert prop_res.status_code == 201
+    prop_id = prop_res.json()["id"]
+
+    # 1. No category filter -> finds 20 active chunks (never 0 / out_of_scope)
+    ev_none = client.post(f"/proposals/{prop_id}/evaluate", headers=headers)
+    assert ev_none.status_code == 201
+    data_none = ev_none.json()
+    assert data_none["result"] != "out_of_scope"
+    retrieval_step = next(s for s in data_none["reasoning_steps"] if s["step_type"] == "policy_retrieval")
+    assert "Searched 20 active policy chunk(s)" in retrieval_step["content"]
+
+    # 2. Case-insensitive category match on SQLite ("Procurement" -> "procurement")
+    ev_case = client.post(
+        f"/proposals/{prop_id}/evaluate",
+        headers=headers,
+        json={"top_k": 5, "category": "Procurement"},
+    )
+    assert ev_case.status_code == 201
+    assert ev_case.json()["result"] != "out_of_scope"
+    case_step = next(s for s in ev_case.json()["reasoning_steps"] if s["step_type"] == "policy_retrieval")
+    assert "Searched 20 active policy chunk(s)" in case_step["content"]
+
+    # 3. Swagger default placeholder "string" is normalized to None -> still retrieves 20 chunks
+    ev_swagger = client.post(
+        f"/proposals/{prop_id}/evaluate",
+        headers=headers,
+        json={"top_k": 5, "category": "string"},
+    )
+    assert ev_swagger.status_code == 201
+    assert ev_swagger.json()["result"] != "out_of_scope"
+    swagger_step = next(s for s in ev_swagger.json()["reasoning_steps"] if s["step_type"] == "policy_retrieval")
+    assert "Searched 20 active policy chunk(s)" in swagger_step["content"]
+
+    # 4. Real unknown category still returns out_of_scope with an accurate reason
+    ev_unknown = client.post(
+        f"/proposals/{prop_id}/evaluate",
+        headers=headers,
+        json={"top_k": 5, "category": "nonexistent_cat"},
+    )
+    assert ev_unknown.status_code == 201
+    assert ev_unknown.json()["result"] == "out_of_scope"
+    insuff_step = next(s for s in ev_unknown.json()["reasoning_steps"] if s["step_type"] == "insufficient_evidence")
+    assert "nonexistent_cat" in insuff_step["content"]
+
+    # 5. Keyword indexing matches R-03 ("single vendor") even though rule text says "sole-source"
+    matches_res = client.get(
+        f"/proposals/{prop_id}/matches?top_k=10&category=procurement",
+        headers=headers,
+    )
+    assert matches_res.status_code == 200
+    refs = [m["section_ref"] for m in matches_res.json()["matches"]]
+    assert "Corporate Policy 1.3 (R-03)" in refs

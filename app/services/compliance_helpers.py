@@ -5,6 +5,17 @@ from datetime import datetime, timezone
 from app.schemas import AgentMessageResponse, ProposalClauseResponse, ViolationResponse
 
 
+def format_policy_ref(policy_name: str | None, section_ref: str | None) -> str:
+    """Format a policy citation without duplicating policy_name when section_ref already includes it."""
+    name = (policy_name or "").strip()
+    ref = (section_ref or "").strip()
+    if ref and name:
+        if name.lower() in ref.lower():
+            return ref
+        return f"{name} ({ref})"
+    return ref or name or "Active Policies"
+
+
 def split_proposal_into_clauses(raw_text: str | None) -> list[dict[str, str]]:
     """Split proposal text into stable clause objects (id, section, text)."""
     if not raw_text or not raw_text.strip():
@@ -15,6 +26,14 @@ def split_proposal_into_clauses(raw_text: str | None) -> list[dict[str, str]]:
         lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
         if len(lines) > 1:
             blocks = lines
+        else:
+            sentences = [
+                s.strip()
+                for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'])", blocks[0])
+                if s.strip()
+            ]
+            if len(sentences) > 1:
+                blocks = sentences
 
     clauses: list[dict[str, str]] = []
     for idx, text in enumerate(blocks, start=1):
@@ -28,12 +47,27 @@ def split_proposal_into_clauses(raw_text: str | None) -> list[dict[str, str]]:
     return clauses
 
 
+_CLAUSE_STOPWORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "will", "must", "shall",
+    "have", "has", "been", "being", "also", "more", "than", "into", "over", "under",
+    "before", "after", "only", "made", "least", "such", "does", "fails", "fail",
+    "policy", "corporate", "rule", "violation", "violates", "violating", "required",
+    "requires", "requiring", "purchase", "proposal", "contract", "which", "instead",
+}
+
+
+def _clause_match_tokens(text: str) -> set[str]:
+    raw = re.findall(r"\$?\d+(?:,\d+)*%?|[a-z]{3,}", (text or "").lower())
+    return {tok.lstrip("$").replace(",", "") for tok in raw if tok not in _CLAUSE_STOPWORDS}
+
+
 def match_violation_to_clause(
     clauses: list[dict[str, str]],
     description: str,
     original_text: str | None = None,
+    recommendation: str | None = None,
 ) -> dict[str, str] | None:
-    """Best-effort mapping of a violation back to a specific proposal clause."""
+    """Best-effort mapping of a violation back to its specific proposal clause."""
     if not clauses:
         return None
 
@@ -44,16 +78,18 @@ def match_violation_to_clause(
             if target in c_lower or c_lower in target:
                 return clause
 
-    desc_lower = (description or "").lower()
     best_clause: dict[str, str] | None = None
-    best_overlap = 0
-    desc_words = set(re.findall(r"[a-z0-9]{4,}", desc_lower))
+    best_score = 0.0
+    desc_tokens = _clause_match_tokens(description)
+    rec_tokens = _clause_match_tokens(recommendation or "")
 
     for clause in clauses:
-        c_words = set(re.findall(r"[a-z0-9]{4,}", clause["text"].lower()))
-        overlap = len(desc_words.intersection(c_words))
-        if overlap > best_overlap:
-            best_overlap = overlap
+        c_tokens = _clause_match_tokens(clause["text"])
+        desc_overlap = len(desc_tokens.intersection(c_tokens))
+        rec_overlap = len(rec_tokens.intersection(c_tokens))
+        score = desc_overlap * 2.0 + rec_overlap * 0.5
+        if score > best_score:
+            best_score = score
             best_clause = clause
 
     return best_clause or clauses[0]
@@ -174,24 +210,43 @@ def build_clauses_with_violations(
     violations: list[ViolationResponse],
 ) -> list[ProposalClauseResponse]:
     base_clauses = split_proposal_into_clauses(raw_text)
-    viol_by_clause: dict[str, ViolationResponse] = {}
+    viols_by_clause: dict[str, list[ViolationResponse]] = {}
     for v in violations:
-        if v.clause_id and v.clause_id not in viol_by_clause:
-            viol_by_clause[v.clause_id] = v
+        clause_key = v.clause_id
+        if not clause_key and base_clauses:
+            matched = match_violation_to_clause(
+                base_clauses, v.description, v.original_text, v.recommendation
+            )
+            clause_key = matched["id"] if matched else None
+        if clause_key:
+            viols_by_clause.setdefault(clause_key, []).append(v)
 
     result: list[ProposalClauseResponse] = []
     for c in base_clauses:
-        v = viol_by_clause.get(c["id"])
-        if v:
+        clause_viols = viols_by_clause.get(c["id"], [])
+        if clause_viols:
+            # Prefer highest severity violation as primary while preserving all IDs and fixes.
+            primary = next(
+                (v for v in clause_viols if v.ui_severity == "violation"),
+                clause_viols[0],
+            )
+            fixes: list[str] = []
+            for v in clause_viols:
+                fix = (v.suggested_fix or v.recommendation or "").strip()
+                if fix and fix not in fixes:
+                    fixes.append(fix)
+            combined_fix = "\n".join(fixes) if fixes else None
             result.append(
                 ProposalClauseResponse(
                     id=c["id"],
-                    section=v.section or c["section"],
+                    section=primary.section or c["section"],
                     text=c["text"],
-                    originalText=v.original_text or c["text"],
-                    fixedText=v.suggested_fix or v.recommendation,
-                    status=v.ui_severity,
-                    violationId=v.id,
+                    originalText=primary.original_text or c["text"],
+                    fixedText=combined_fix,
+                    status=primary.ui_severity,
+                    violationId=primary.id,
+                    violationIds=[v.id for v in clause_viols],
+                    suggestedFixes=fixes,
                 )
             )
         else:
@@ -202,9 +257,57 @@ def build_clauses_with_violations(
                     text=c["text"],
                     status="compliant",
                     violationId=None,
+                    violationIds=[],
+                    suggestedFixes=[],
                 )
             )
     return result
+
+
+def compute_review_complete(evaluation, violations: list) -> bool:
+    """Return True when all violations on a completed evaluation have a human decision."""
+    if getattr(evaluation, "status", None) != "completed":
+        return False
+    if not violations:
+        return getattr(evaluation, "result", None) == "compliant"
+    return all(
+        getattr(v, "review_status", "open") in {"accepted", "edited", "rejected"}
+        for v in violations
+    )
+
+
+def _apply_fixes_to_clause(
+    clause: ProposalClauseResponse,
+    clause_viols: list[ViolationResponse],
+) -> str:
+    """Apply every accepted/edited violation fix associated with a clause."""
+    applied: list[str] = []
+    for v in clause_viols:
+        if v.status == "accepted":
+            fix = (v.suggested_fix or v.recommendation or "").strip()
+            if fix and fix not in applied:
+                applied.append(fix)
+        elif v.status == "edited":
+            fix = (v.edited_text or v.suggested_fix or v.recommendation or "").strip()
+            if fix and fix not in applied:
+                applied.append(fix)
+    if applied:
+        return " ".join(applied)
+    return clause.text
+
+
+def build_revised_proposal_text(
+    clauses: list[ProposalClauseResponse],
+    violations: list[ViolationResponse],
+) -> str:
+    """Build clean revised proposal text by applying accepted/edited fixes (no section headings)."""
+    viol_map = {v.id: v for v in violations}
+    parts: list[str] = []
+    for c in clauses:
+        ids = c.violationIds or ([c.violationId] if c.violationId else [])
+        clause_viols = [viol_map[vid] for vid in ids if vid in viol_map]
+        parts.append(_apply_fixes_to_clause(c, clause_viols))
+    return "\n\n".join(part for part in parts if part.strip())
 
 
 def build_final_document_text(
@@ -214,13 +317,9 @@ def build_final_document_text(
     viol_map = {v.id: v for v in violations}
     parts: list[str] = []
     for c in clauses:
-        v = viol_map.get(c.violationId) if c.violationId else None
-        if v and v.status == "accepted" and (c.fixedText or v.suggested_fix):
-            parts.append(f"{c.section}\n{c.fixedText or v.suggested_fix}")
-        elif v and v.status == "edited" and v.edited_text:
-            parts.append(f"{c.section}\n{v.edited_text}")
-        else:
-            parts.append(f"{c.section}\n{c.text}")
+        ids = c.violationIds or ([c.violationId] if c.violationId else [])
+        clause_viols = [viol_map[vid] for vid in ids if vid in viol_map]
+        parts.append(f"{c.section}\n{_apply_fixes_to_clause(c, clause_viols)}")
     return "\n\n".join(parts)
 
 

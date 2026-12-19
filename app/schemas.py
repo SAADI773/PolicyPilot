@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 # ---------------------------------------------------------------------------
@@ -273,6 +273,8 @@ class ProposalClauseResponse(BaseModel):
     fixedText: str | None = None
     status: Literal["compliant", "violation", "warning"] = "compliant"
     violationId: str | None = None
+    violationIds: list[str] = Field(default_factory=list)
+    suggestedFixes: list[str] = Field(default_factory=list)
 
 
 class ProposalCreate(BaseModel):
@@ -368,34 +370,90 @@ class ProposalMatchesResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+def _normalize_eval_category(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    if not stripped or stripped.lower() == "string":
+        return None
+    return stripped
+
+
 class EvaluationRequest(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={"example": {"top_k": 5, "category": None}}
+    )
+
     top_k: int = Field(default=5, ge=1, le=50)
-    category: str | None = Field(default=None, max_length=100)
+    category: str | None = Field(default=None, max_length=100, examples=[None])
 
     @field_validator("category")
     @classmethod
     def normalize_category(cls, v: str | None) -> str | None:
-        if v is None:
-            return None
-        stripped = v.strip()
-        return stripped or None
+        return _normalize_eval_category(v)
 
 
 class InlineEvaluateProposalRequest(BaseModel):
     """Supports both existing proposal_id OR inline document submission from the frontend."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "title": "Server purchase",
+                "raw_text": "Proposal text to evaluate...",
+                "top_k": 5,
+                "category": None,
+            }
+        }
+    )
 
     proposal_id: str | None = None
     title: str | None = Field(default=None, max_length=255)
     counterparty: str | None = Field(default=None, max_length=255)
     raw_text: str | None = None
     top_k: int = Field(default=5, ge=1, le=50)
-    category: str | None = Field(default=None, max_length=100)
+    category: str | None = Field(default=None, max_length=100, examples=[None])
+
+    @field_validator("category")
+    @classmethod
+    def normalize_category(cls, v: str | None) -> str | None:
+        return _normalize_eval_category(v)
 
 
 class ViolationDecisionUpdate(BaseModel):
-    status: Literal["open", "accepted", "edited", "rejected"]
+    status: Literal["open", "accepted", "edited", "rejected", "reopen"]
     edited_text: str | None = None
     decision_note: str | None = None
+
+
+class ReevaluateRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=255)
+    top_k: int = Field(default=5, ge=1, le=50)
+    category: str | None = Field(default=None, max_length=100, examples=[None])
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("category")
+    @classmethod
+    def normalize_category(cls, v: str | None) -> str | None:
+        return _normalize_eval_category(v)
+
+
+class ViolationDecisionLogResponse(BaseModel):
+    id: str
+    evaluation_id: str
+    violation_id: str
+    action: str
+    previous_status: str | None = None
+    new_status: str
+    edited_text: str | None = None
+    decision_note: str | None = None
+    reviewer_id: str
+    reviewer_email: str
+    reviewer_name: str | None = None
+    score_after: int | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
 
 
 class ViolationResponse(BaseModel):
@@ -417,6 +475,9 @@ class ViolationResponse(BaseModel):
     status: Literal["open", "accepted", "edited", "rejected"] = "open"
     edited_text: str | None = None
     decision_note: str | None = None
+    reviewed_by: str | None = None
+    reviewed_by_email: str | None = None
+    reviewed_at: datetime | None = None
     description: str
     recommendation: str | None
 
@@ -455,9 +516,15 @@ class EvaluationSummaryResponse(BaseModel):
     id: str
     proposal_id: str
     proposal_title: str | None = None
+    parent_evaluation_id: str | None = None
     status: str
     result: str | None
+    original_result: str | None = None
     compliance_score: int | None = None
+    original_score: int | None = None
+    review_complete: bool = False
+    reviewed_at: datetime | None = None
+    reviewed_by: str | None = None
     verification_hash: str | None = None
     summary: str | None
     model_name: str | None
@@ -473,13 +540,19 @@ class EvaluationDetailResponse(EvaluationSummaryResponse):
     agent_messages: list[AgentMessageResponse] = Field(default_factory=list)
     violations: list[ViolationResponse]
     reasoning_steps: list[ReasoningStepResponse]
+    decision_history: list[ViolationDecisionLogResponse] = Field(default_factory=list)
 
 
 class ViolationDecisionResponse(BaseModel):
     violation: ViolationResponse
     evaluation_id: str
     compliance_score: int | None = None
+    original_score: int | None = None
     result: str | None = None
+    original_result: str | None = None
+    review_complete: bool = False
+    reviewed_at: datetime | None = None
+    decision_log_id: str | None = None
 
 
 class AuditLogRowResponse(BaseModel):

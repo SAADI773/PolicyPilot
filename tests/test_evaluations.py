@@ -381,3 +381,168 @@ def test_needs_review_and_out_of_scope_never_approved_or_compliant(
     assert dash_5["proposals_reviewed"] == 5
     assert dash_5["compliance_rate"] == 20.0
 
+
+def test_multi_violation_clause_fixes_and_reasoning_consistency(
+    client, SessionLocal, monkeypatch
+):
+    """Regression: live Gemini 4-violation procurement evaluation must map every fix to its
+    clause and keep reasoning_steps verdicts, confidences, and RAG refs accurate.
+    """
+    import json
+    from app.models import PolicyChunk
+    from scripts.seed_kb import seed_procurement_kb
+
+    rev_email = f"mv_rev_{uuid4().hex[:8]}@example.com"
+    password = "StrongPassword123!"
+    _create_user(SessionLocal, rev_email, password, role="reviewer")
+    rev_hdr = {"Authorization": f"Bearer {_login(client, rev_email, password)}"}
+
+    db = SessionLocal()
+    try:
+        seed_procurement_kb(db)
+        chunks_by_ref = {c.section_ref: c for c in db.query(PolicyChunk).all()}
+    finally:
+        db.close()
+
+    r01 = chunks_by_ref["Corporate Policy 1.1 (R-01)"]
+    r02 = chunks_by_ref["Corporate Policy 1.2 (R-02)"]
+    r06 = chunks_by_ref["Corporate Policy 2.3 (R-06)"]
+    r09 = chunks_by_ref["Corporate Policy 3.3 (R-09)"]
+
+    fake_llm_json = {
+        "result": "non_compliant",
+        "summary": "The server purchase proposal violates multiple corporate policy rules.",
+        "violations": [
+            {
+                "policy_chunk_id": r02.id,
+                "severity": "high",
+                "description": "The purchase is valued at $60,000, which exceeds $50,000, but fails to follow a formal competitive tender.",
+                "recommendation": "Initiate a formal competitive tender process for purchases exceeding $50,000.",
+            },
+            {
+                "policy_chunk_id": r01.id,
+                "severity": "high",
+                "description": "The purchase is above $10,000 but only provides one quote instead of at least three written quotes.",
+                "recommendation": "Obtain at least three written quotes from different vendors.",
+            },
+            {
+                "policy_chunk_id": r09.id,
+                "severity": "medium",
+                "description": "The contract requires a 50% advance payment, which exceeds the maximum allowable 30% advance.",
+                "recommendation": "Negotiate the advance payment terms to be no more than 30% of contract value.",
+            },
+            {
+                "policy_chunk_id": r06.id,
+                "severity": "critical",
+                "description": "The person who requests the purchase is also set as the only approver, violating segregation.",
+                "recommendation": "Ensure an independent approver reviews and approves the purchase.",
+            },
+        ],
+        "reasoning": [
+            "Checked proposal amount ($60,000) against the quote and tender thresholds.",
+            "Identified violation of Corporate Policy 1.1 (R-01) due to single quote instead of three.",
+            "Identified violation of Corporate Policy 1.2 (R-02) due to lack of formal competitive tender.",
+            "Checked advance payment percentage (50%) against Corporate Policy 3.3 (R-09) limit of 30%.",
+            "Checked approval structure against Corporate Policy 2.3 (R-06) requiring distinct requesters and approvers.",
+        ],
+    }
+
+    class _FakeGeminiResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [
+                    {"content": {"parts": [{"text": json.dumps(fake_llm_json)}]}}
+                ]
+            }
+
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    monkeypatch.setattr(settings, "gemini_api_key", "AIzaFakeMultiViolKey12345")
+    monkeypatch.setattr(settings, "llm_model", "gemini-3.5-flash-lite")
+    monkeypatch.setattr(
+        "app.agents.compliance_agent.httpx.post", lambda *a, **kw: _FakeGeminiResp()
+    )
+
+    res = client.post(
+        "/api/proposals/evaluate",
+        headers=rev_hdr,
+        json={
+            "title": "Server purchase",
+            "category": "procurement",
+            "top_k": 5,
+            "raw_text": (
+                "We will buy servers worth $60,000 from a single vendor with only one quote. "
+                "The requester will also be the only approver. "
+                "50% of the payment will be made in advance."
+            ),
+        },
+    )
+    assert res.status_code == 201, res.text
+    body = res.json()
+
+    # 1. Final result, score and all 4 violations preserved
+    assert body["result"] == "non_compliant"
+    assert body["compliance_score"] is not None and body["compliance_score"] < 70
+    assert body["violation_count"] == 4
+    assert len(body["violations"]) == 4
+
+    # 2. All 3 sentences split into distinct clauses & all 4 fixes mapped
+    clauses_by_id = {c["id"]: c for c in body["clauses"]}
+    assert set(clauses_by_id.keys()) == {"cl-1", "cl-2", "cl-3"}
+
+    all_mapped_viol_ids = {
+        vid for c in body["clauses"] for vid in c["violationIds"]
+    }
+    assert all_mapped_viol_ids == {v["id"] for v in body["violations"]}
+
+    all_fixes = [f for c in body["clauses"] for f in c["suggestedFixes"]]
+    assert len(all_fixes) == 4
+    assert len(clauses_by_id["cl-1"]["violationIds"]) == 2  # R-01 + R-02
+    assert len(clauses_by_id["cl-2"]["violationIds"]) == 1  # R-06
+    assert len(clauses_by_id["cl-3"]["violationIds"]) == 1  # R-09
+    assert clauses_by_id["cl-1"]["status"] == "violation"
+    assert clauses_by_id["cl-2"]["status"] == "violation"
+    assert clauses_by_id["cl-3"]["status"] == "warning"
+
+    # 3. Reasoning steps are consistent (no false 'compliant', no hardcoded 98.0, distinct refs)
+    steps = body["reasoning_steps"]
+    assert all(s["verdict"] != "compliant" for s in steps)
+
+    input_step = next(s for s in steps if s["step_type"] == "input_validation")
+    assert input_step["verdict"] == "info"
+    assert input_step["confidence"] is None
+    assert input_step["retrieved_doc"] is None
+    assert input_step["rag_passage"] is None
+
+    retrieval_step = next(s for s in steps if s["step_type"] == "policy_retrieval")
+    assert retrieval_step["verdict"] == "info"
+    assert retrieval_step["confidence"] is None
+    assert "Corporate Policy (Corporate Policy" not in (retrieval_step["rag_passage"] or "")
+
+    summary_step = next(s for s in steps if s["step_type"] == "decision_summary")
+    assert summary_step["verdict"] == "violation"
+    assert summary_step["confidence"] is not None
+
+    llm_steps = [s for s in steps if s["step_type"] == "llm_evaluation"]
+    by_rule = {}
+    for code in ("R-01", "R-02", "R-06", "R-09"):
+        st = next(s for s in llm_steps if code in s["content"])
+        by_rule[code] = st
+        assert st["retrieved_doc"] is not None
+        assert code in st["retrieved_doc"]
+        assert "Corporate Policy (Corporate Policy" not in st["retrieved_doc"]
+        assert st["violation_id"] is not None
+        assert st["rag_passage"] is not None
+        assert st["confidence"] != 98.0
+
+    assert by_rule["R-01"]["verdict"] == "violation"
+    assert by_rule["R-02"]["verdict"] == "violation"
+    assert by_rule["R-06"]["verdict"] == "violation"
+    assert by_rule["R-09"]["verdict"] == "warning"
+    assert by_rule["R-01"]["rag_passage"] == r01.content
+    assert by_rule["R-02"]["rag_passage"] == r02.content
+    assert by_rule["R-06"]["rag_passage"] == r06.content
+    assert by_rule["R-09"]["rag_passage"] == r09.content
+

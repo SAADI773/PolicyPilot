@@ -34,6 +34,12 @@ _ADDITIVE_COLUMNS: dict[str, list[tuple[str, str, str]]] = {
         ("compliance_score", "INTEGER", "INT NULL"),
         ("verification_hash", "VARCHAR(64)", "VARCHAR(64) NULL"),
         ("agent_messages", "JSON", "JSON NULL"),
+        ("parent_evaluation_id", "VARCHAR(36)", "CHAR(36) NULL"),
+        ("original_result", "VARCHAR(20)", "VARCHAR(20) NULL"),
+        ("original_score", "INTEGER", "INT NULL"),
+        ("review_complete", "BOOLEAN NOT NULL DEFAULT 0", "TINYINT(1) NOT NULL DEFAULT 0"),
+        ("reviewed_at", "DATETIME", "DATETIME NULL"),
+        ("reviewed_by", "VARCHAR(36)", "CHAR(36) NULL"),
     ],
     "violations": [
         ("clause_id", "VARCHAR(64)", "VARCHAR(64) NULL"),
@@ -46,6 +52,9 @@ _ADDITIVE_COLUMNS: dict[str, list[tuple[str, str, str]]] = {
         ("review_status", "VARCHAR(20) NOT NULL DEFAULT 'open'", "VARCHAR(20) NOT NULL DEFAULT 'open'"),
         ("edited_text", "TEXT", "TEXT NULL"),
         ("decision_note", "TEXT", "TEXT NULL"),
+        ("reviewed_by", "VARCHAR(36)", "CHAR(36) NULL"),
+        ("reviewed_by_email", "VARCHAR(255)", "VARCHAR(255) NULL"),
+        ("reviewed_at", "DATETIME", "DATETIME NULL"),
     ],
     "reasoning_steps": [
         ("clause_id", "VARCHAR(64)", "VARCHAR(64) NULL"),
