@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import math
 import re
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import Policy, PolicyChunk
@@ -100,7 +101,9 @@ def retrieve_relevant_chunks(
         .filter(Policy.is_active.is_(True))
     )
     if category and category.strip():
-        query_stmt = query_stmt.filter(Policy.category == category.strip())
+        query_stmt = query_stmt.filter(
+            func.lower(Policy.category) == category.strip().lower()
+        )
 
     rows = query_stmt.all()
     total_chunks = len(rows)
@@ -115,9 +118,18 @@ def retrieve_relevant_chunks(
     doc_freq: Counter[str] = Counter()
 
     for chunk, policy in rows:
+        keywords_text = " ".join(
+            str(kw) for kw in (chunk.keywords or []) if str(kw).strip()
+        )
         searchable_text = " ".join(
             part
-            for part in (policy.name, chunk.section_ref or "", chunk.content)
+            for part in (
+                policy.name,
+                chunk.section_ref or "",
+                chunk.title or "",
+                chunk.content,
+                keywords_text,
+            )
             if part
         )
         tokens = tokenize(searchable_text)

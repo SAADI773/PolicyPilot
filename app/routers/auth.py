@@ -35,7 +35,9 @@ def register_user(
     new_user = User(
         email=user_data.email,
         password_hash=hash_password(user_data.password),
-        role="reviewer"
+        role="reviewer",
+        full_name=(user_data.full_name.strip() if user_data.full_name else None),
+        organization=(user_data.organization.strip() if user_data.organization else None),
     )
 
     db.add(new_user)

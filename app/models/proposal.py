@@ -23,6 +23,18 @@ class Proposal(Base):
         String(255), nullable=False
     )
 
+    counterparty: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+
+    author: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
+
+    regulations: Mapped[list | None] = mapped_column(
+        JSON, nullable=True
+    )
+
     raw_text: Mapped[str | None] = mapped_column(
         Text, nullable=True
     )

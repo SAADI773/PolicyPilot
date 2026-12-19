@@ -3,8 +3,8 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import (
-    CHAR, String, Integer, Text, DateTime,
-    ForeignKey, Enum, func
+    Boolean, CHAR, String, Integer, Text, DateTime,
+    ForeignKey, Enum, JSON, func
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -22,6 +22,10 @@ class Evaluation(Base):
         CHAR(36), ForeignKey("proposals.id"), nullable=False
     )
 
+    parent_evaluation_id: Mapped[str | None] = mapped_column(
+        CHAR(36), nullable=True
+    )
+
     status: Mapped[str] = mapped_column(
         Enum("pending", "running", "completed", "failed"),
         default="pending",
@@ -29,12 +33,45 @@ class Evaluation(Base):
     )
 
     result: Mapped[str | None] = mapped_column(
-        Enum("compliant", "non_compliant", "needs_review"),
+        String(20),
         nullable=True
+    )
+
+    original_result: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True
+    )
+
+    compliance_score: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+
+    original_score: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+
+    review_complete: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0", nullable=False
+    )
+
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True
+    )
+
+    reviewed_by: Mapped[str | None] = mapped_column(
+        CHAR(36), nullable=True
+    )
+
+    verification_hash: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
     )
 
     summary: Mapped[str | None] = mapped_column(
         Text, nullable=True
+    )
+
+    agent_messages: Mapped[list | None] = mapped_column(
+        JSON, nullable=True
     )
 
     model_name: Mapped[str | None] = mapped_column(
