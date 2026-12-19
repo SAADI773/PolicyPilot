@@ -1,0 +1,975 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100vh;
+    overflow-x: clip;
+    text-rendering: optimizeLegibility;
+    background-color: var(--pp-bg-light, #f6f7fb);
+    transition: background-color 320ms ease;
+  }
+
+  .dark body {
+    background-color: var(--pp-bg-dark, #060913);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button, a, input, select, textarea, label {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button, [role="button"], a, label:has(input[type="file"]) {
+    touch-action: manipulation;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #94a3b8;
+    opacity: 1;
+  }
+
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--pp-accent, #6366f1);
+    outline-offset: 2px;
+    border-radius: 0.5rem;
+  }
+
+  ::selection {
+    background: rgb(99 102 241 / 0.25);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(148 163 184 / 0.45) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgb(148 163 184 / 0.4);
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(148 163 184 / 0.65);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.wordmark-pilot {
+  background-image: linear-gradient(100deg, #1e40af 0%, #2563eb 18%, #60a5fa 32%, #2563eb 46%, #1d4ed8 60%, #0ea5e9 78%, #1e40af 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: wordmarkShine 7s linear infinite;
+}
+
+.dark .wordmark-pilot {
+  background-image: linear-gradient(100deg, #60a5fa 0%, #93c5fd 18%, #e0f2fe 32%, #60a5fa 46%, #38bdf8 60%, #7dd3fc 78%, #60a5fa 100%);
+}
+
+@keyframes wordmarkShine {
+  0% {
+    background-position: 0% center;
+  }
+  100% {
+    background-position: -200% center;
+  }
+}
+
+.logo-3d {
+  perspective: 220px;
+}
+
+.logo-3d-tilt {
+  transform-origin: 50% 55%;
+  animation: logo3dTilt 3.9s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  will-change: transform;
+}
+
+@keyframes logo3dTilt {
+  0%,
+  60% {
+    transform: rotateY(0deg) rotateX(0deg) translateZ(0);
+  }
+  68% {
+    transform: rotateY(-24deg) rotateX(9deg) translateZ(4px);
+  }
+  78% {
+    transform: rotateY(20deg) rotateX(-7deg) translateZ(4px);
+  }
+  88% {
+    transform: rotateY(-8deg) rotateX(3deg) translateZ(1.5px);
+  }
+  97%,
+  100% {
+    transform: rotateY(0deg) rotateX(0deg) translateZ(0);
+  }
+}
+
+.logo-3d-shine {
+  animation: logo3dShine 3.9s ease-in-out infinite;
+}
+
+@keyframes logo3dShine {
+  0%,
+  58% {
+    transform: translateX(0);
+  }
+  82% {
+    transform: translateX(72px);
+  }
+  100% {
+    transform: translateX(72px);
+  }
+}
+
+.logo-3d-glint {
+  animation: logo3dGlint 3.9s ease-in-out infinite;
+}
+
+@keyframes logo3dGlint {
+  0%,
+  58% {
+    opacity: 0.55;
+  }
+  68% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+
+.team-avatar-3d {
+  perspective: 640px;
+}
+
+.team-avatar-float {
+  animation: avatarFloat 6.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.team-avatar-tile {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    radial-gradient(120% 105% at 20% 10%, var(--tone-glow) 0%, transparent 58%),
+    linear-gradient(155deg, #1b2440 0%, #0c1126 55%, #070b18 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -10px 16px rgba(3, 7, 18, 0.5),
+    0 12px 24px -12px rgba(8, 15, 40, 0.7);
+  transform: rotateX(0deg) rotateY(0deg);
+  transform-style: preserve-3d;
+  transition:
+    transform 550ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 550ms ease,
+    border-color 550ms ease;
+}
+
+.team-avatar-tile::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px var(--tone-ring),
+    inset 0 0 20px -6px var(--tone-glow);
+  opacity: 0.6;
+}
+
+.group:hover .team-avatar-tile {
+  transform: rotateY(-14deg) rotateX(7deg) translateZ(6px) scale(1.04);
+  border-color: rgba(255, 255, 255, 0.26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -10px 16px rgba(3, 7, 18, 0.45),
+    0 18px 34px -14px rgba(8, 15, 40, 0.75);
+}
+
+.avatar-tone-indigo {
+  --tone-glow: rgba(99, 102, 241, 0.58);
+  --tone-ring: rgba(165, 180, 252, 0.5);
+}
+
+.avatar-tone-violet {
+  --tone-glow: rgba(139, 92, 246, 0.52);
+  --tone-ring: rgba(196, 181, 253, 0.48);
+}
+
+.avatar-tone-navy {
+  --tone-glow: rgba(59, 130, 246, 0.45);
+  --tone-ring: rgba(147, 197, 253, 0.45);
+}
+
+.avatar-tone-teal {
+  --tone-glow: rgba(20, 184, 166, 0.42);
+  --tone-ring: rgba(153, 246, 228, 0.42);
+}
+
+@keyframes avatarFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.team-avatar-halo {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(65% 50% at 26% 14%, rgba(255, 255, 255, 0.3), transparent 70%),
+    radial-gradient(80% 55% at 50% 108%, rgba(2, 6, 23, 0.55), transparent 72%);
+}
+
+.team-avatar-shine {
+  pointer-events: none;
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  left: -80%;
+  width: 36%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.32),
+    transparent
+  );
+  transform: skewX(-20deg);
+  animation: avatarShine 7.6s ease-in-out infinite;
+}
+
+@keyframes avatarShine {
+  0%,
+  68% {
+    transform: translateX(0) skewX(-20deg);
+  }
+  90%,
+  100% {
+    transform: translateX(130px) skewX(-20deg);
+  }
+}
+
+.hero-grid {
+  background-image:
+    linear-gradient(to right, rgb(99 102 241 / 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(99 102 241 / 0.07) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 75% 60% at 50% 35%, black 20%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 60% at 50% 35%, black 20%, transparent 78%);
+}
+
+.surface-card {
+  border: 1px solid rgb(226 232 240);
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+}
+
+.dark .surface-card {
+  border-color: rgb(30 41 59);
+  background: rgb(15 23 42 / 0.75);
+  box-shadow: none;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-slideUp {
+  animation: slideUp 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-slideInRight {
+  animation: slideInRight 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-toastIn {
+  animation: toastIn 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes scanSweep {
+  0% {
+    transform: translateY(-80px);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(620px);
+    opacity: 0;
+  }
+}
+
+.audit-scan {
+  will-change: transform, opacity;
+  animation: scanSweep 6s linear infinite;
+}
+
+@keyframes robotFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.robot-float {
+  will-change: transform;
+  animation: robotFloat 5.5s ease-in-out infinite;
+}
+
+@keyframes blobDrift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(22px, -26px, 0) scale(1.08);
+  }
+}
+
+.animate-blob {
+  will-change: transform;
+  animation: blobDrift 16s ease-in-out infinite alternate;
+}
+
+.animate-blob-slow {
+  will-change: transform;
+  animation: blobDrift 22s ease-in-out infinite alternate-reverse;
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition:
+    opacity 600ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.reveal-delay-1 {
+  transition-delay: 90ms;
+}
+
+.reveal-delay-2 {
+  transition-delay: 180ms;
+}
+
+.reveal-delay-3 {
+  transition-delay: 270ms;
+}
+
+@keyframes screenIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-screen-in {
+  animation: screenIn 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==================== 10 Selectable Color Schemes (with Custom Backgrounds) ==================== */
+:root,
+:root[data-color-scheme="indigo"] {
+  --pp-accent: #6366f1;
+  --pp-accent-strong: #4f46e5;
+  --pp-accent-secondary: #7c3aed;
+  --pp-accent-glow: rgba(99, 102, 241, 0.28);
+  --pp-accent-glow-2: rgba(139, 92, 246, 0.22);
+  --pp-bg-light: #f6f7fb;
+  --pp-bg-dark: #060913;
+  --pp-bg-tint-light: rgba(99, 102, 241, 0.08);
+  --pp-bg-tint-dark: rgba(99, 102, 241, 0.14);
+}
+
+:root[data-color-scheme="emerald"] {
+  --pp-accent: #10b981;
+  --pp-accent-strong: #059669;
+  --pp-accent-secondary: #0d9488;
+  --pp-accent-glow: rgba(16, 185, 129, 0.28);
+  --pp-accent-glow-2: rgba(20, 184, 166, 0.22);
+  --pp-bg-light: #effaf5;
+  --pp-bg-dark: #041612;
+  --pp-bg-tint-light: rgba(16, 185, 129, 0.11);
+  --pp-bg-tint-dark: rgba(16, 185, 129, 0.16);
+  --color-indigo-50: #ecfdf5;
+  --color-indigo-100: #d1fae5;
+  --color-indigo-200: #a7f3d0;
+  --color-indigo-300: #6ee7b7;
+  --color-indigo-400: #34d399;
+  --color-indigo-500: #10b981;
+  --color-indigo-600: #059669;
+  --color-indigo-700: #047857;
+  --color-indigo-800: #065f46;
+  --color-indigo-900: #064e3b;
+  --color-indigo-950: #022c22;
+  --color-violet-200: #99f6e4;
+  --color-violet-300: #5eead4;
+  --color-violet-400: #2dd4bf;
+  --color-violet-500: #14b8a6;
+  --color-violet-600: #0d9488;
+  --color-violet-700: #0f766e;
+}
+
+:root[data-color-scheme="ocean"] {
+  --pp-accent: #0ea5e9;
+  --pp-accent-strong: #0284c7;
+  --pp-accent-secondary: #2563eb;
+  --pp-accent-glow: rgba(14, 165, 233, 0.30);
+  --pp-accent-glow-2: rgba(37, 99, 235, 0.22);
+  --pp-bg-light: #edf7fc;
+  --pp-bg-dark: #041222;
+  --pp-bg-tint-light: rgba(14, 165, 233, 0.12);
+  --pp-bg-tint-dark: rgba(14, 165, 233, 0.18);
+  --color-indigo-50: #f0f9ff;
+  --color-indigo-100: #e0f2fe;
+  --color-indigo-200: #bae6fd;
+  --color-indigo-300: #7dd3fc;
+  --color-indigo-400: #38bdf8;
+  --color-indigo-500: #0ea5e9;
+  --color-indigo-600: #0284c7;
+  --color-indigo-700: #0369a1;
+  --color-indigo-800: #075985;
+  --color-indigo-900: #0c4a6e;
+  --color-indigo-950: #082f49;
+  --color-violet-200: #bfdbfe;
+  --color-violet-300: #93c5fd;
+  --color-violet-400: #60a5fa;
+  --color-violet-500: #3b82f6;
+  --color-violet-600: #2563eb;
+  --color-violet-700: #1d4ed8;
+}
+
+:root[data-color-scheme="amber"] {
+  --pp-accent: #f59e0b;
+  --pp-accent-strong: #d97706;
+  --pp-accent-secondary: #ea580c;
+  --pp-accent-glow: rgba(245, 158, 11, 0.28);
+  --pp-accent-glow-2: rgba(234, 88, 12, 0.22);
+  --pp-bg-light: #fdf6ea;
+  --pp-bg-dark: #180f06;
+  --pp-bg-tint-light: rgba(245, 158, 11, 0.11);
+  --pp-bg-tint-dark: rgba(245, 158, 11, 0.16);
+  --color-indigo-50: #fffbeb;
+  --color-indigo-100: #fef3c7;
+  --color-indigo-200: #fde68a;
+  --color-indigo-300: #fcd34d;
+  --color-indigo-400: #fbbf24;
+  --color-indigo-500: #f59e0b;
+  --color-indigo-600: #d97706;
+  --color-indigo-700: #b45309;
+  --color-indigo-800: #92400e;
+  --color-indigo-900: #78350f;
+  --color-indigo-950: #451a03;
+  --color-violet-200: #fed7aa;
+  --color-violet-300: #fdba74;
+  --color-violet-400: #fb923c;
+  --color-violet-500: #f97316;
+  --color-violet-600: #ea580c;
+  --color-violet-700: #c2410c;
+}
+
+:root[data-color-scheme="rose"] {
+  --pp-accent: #f43f5e;
+  --pp-accent-strong: #e11d48;
+  --pp-accent-secondary: #c026d3;
+  --pp-accent-glow: rgba(244, 63, 94, 0.28);
+  --pp-accent-glow-2: rgba(192, 38, 211, 0.22);
+  --pp-bg-light: #fdf1f4;
+  --pp-bg-dark: #180711;
+  --pp-bg-tint-light: rgba(244, 63, 94, 0.10);
+  --pp-bg-tint-dark: rgba(244, 63, 94, 0.16);
+  --color-indigo-50: #fff1f2;
+  --color-indigo-100: #ffe4e6;
+  --color-indigo-200: #fecdd3;
+  --color-indigo-300: #fda4af;
+  --color-indigo-400: #fb7185;
+  --color-indigo-500: #f43f5e;
+  --color-indigo-600: #e11d48;
+  --color-indigo-700: #be123c;
+  --color-indigo-800: #9f1239;
+  --color-indigo-900: #881337;
+  --color-indigo-950: #4c0519;
+  --color-violet-200: #f5d0fe;
+  --color-violet-300: #f0abfc;
+  --color-violet-400: #e879f9;
+  --color-violet-500: #d946ef;
+  --color-violet-600: #c026d3;
+  --color-violet-700: #a21caf;
+}
+
+:root[data-color-scheme="slate"] {
+  --pp-accent: #64748b;
+  --pp-accent-strong: #334155;
+  --pp-accent-secondary: #0284c7;
+  --pp-accent-glow: rgba(100, 116, 139, 0.30);
+  --pp-accent-glow-2: rgba(14, 165, 233, 0.22);
+  --pp-bg-light: #eef2f6;
+  --pp-bg-dark: #0b111b;
+  --pp-bg-tint-light: rgba(100, 116, 139, 0.11);
+  --pp-bg-tint-dark: rgba(56, 189, 248, 0.10);
+  --color-indigo-50: #f1f5f9;
+  --color-indigo-100: #e2e8f0;
+  --color-indigo-200: #cbd5e1;
+  --color-indigo-300: #94a3b8;
+  --color-indigo-400: #64748b;
+  --color-indigo-500: #475569;
+  --color-indigo-600: #334155;
+  --color-indigo-700: #1e293b;
+  --color-indigo-800: #0f172a;
+  --color-indigo-900: #0f172a;
+  --color-indigo-950: #020617;
+  --color-violet-200: #bae6fd;
+  --color-violet-300: #7dd3fc;
+  --color-violet-400: #38bdf8;
+  --color-violet-500: #0ea5e9;
+  --color-violet-600: #0284c7;
+  --color-violet-700: #0369a1;
+}
+
+:root[data-color-scheme="cyber"] {
+  --pp-accent: #a855f7;
+  --pp-accent-strong: #9333ea;
+  --pp-accent-secondary: #06b6d4;
+  --pp-accent-glow: rgba(168, 85, 247, 0.34);
+  --pp-accent-glow-2: rgba(6, 182, 212, 0.24);
+  --pp-bg-light: #f4f0fd;
+  --pp-bg-dark: #0d0620;
+  --pp-bg-tint-light: rgba(147, 51, 234, 0.11);
+  --pp-bg-tint-dark: rgba(168, 85, 247, 0.19);
+  --color-indigo-50: #faf5ff;
+  --color-indigo-100: #f3e8ff;
+  --color-indigo-200: #e9d5ff;
+  --color-indigo-300: #d8b4fe;
+  --color-indigo-400: #c084fc;
+  --color-indigo-500: #a855f7;
+  --color-indigo-600: #9333ea;
+  --color-indigo-700: #7e22ce;
+  --color-indigo-800: #6b21a8;
+  --color-indigo-900: #581c87;
+  --color-indigo-950: #3b0764;
+  --color-violet-200: #a5f3fc;
+  --color-violet-300: #67e8f9;
+  --color-violet-400: #22d3ee;
+  --color-violet-500: #06b6d4;
+  --color-violet-600: #0891b2;
+  --color-violet-700: #0e7490;
+}
+
+:root[data-color-scheme="sand"] {
+  --pp-accent: #b45309;
+  --pp-accent-strong: #92400e;
+  --pp-accent-secondary: #0f766e;
+  --pp-accent-glow: rgba(180, 83, 9, 0.26);
+  --pp-accent-glow-2: rgba(15, 118, 110, 0.22);
+  --pp-bg-light: #f7f1e3;
+  --pp-bg-dark: #14120d;
+  --pp-bg-tint-light: rgba(180, 83, 9, 0.10);
+  --pp-bg-tint-dark: rgba(217, 119, 6, 0.13);
+  --color-indigo-50: #fefce8;
+  --color-indigo-100: #fef3c7;
+  --color-indigo-200: #fde68a;
+  --color-indigo-300: #fcd34d;
+  --color-indigo-400: #f59e0b;
+  --color-indigo-500: #d97706;
+  --color-indigo-600: #b45309;
+  --color-indigo-700: #92400e;
+  --color-indigo-800: #78350f;
+  --color-indigo-900: #451a03;
+  --color-indigo-950: #291202;
+  --color-violet-200: #99f6e4;
+  --color-violet-300: #5eead4;
+  --color-violet-400: #2dd4bf;
+  --color-violet-500: #14b8a6;
+  --color-violet-600: #0f766e;
+  --color-violet-700: #115e59;
+}
+
+:root[data-color-scheme="nord"] {
+  --pp-accent: #0891b2;
+  --pp-accent-strong: #0e7490;
+  --pp-accent-secondary: #4f46e5;
+  --pp-accent-glow: rgba(8, 145, 178, 0.30);
+  --pp-accent-glow-2: rgba(79, 70, 229, 0.22);
+  --pp-bg-light: #eaf2f7;
+  --pp-bg-dark: #0e1621;
+  --pp-bg-tint-light: rgba(8, 145, 178, 0.11);
+  --pp-bg-tint-dark: rgba(14, 116, 144, 0.19);
+  --color-indigo-50: #ecfeff;
+  --color-indigo-100: #cffafe;
+  --color-indigo-200: #a5f3fc;
+  --color-indigo-300: #67e8f9;
+  --color-indigo-400: #22d3ee;
+  --color-indigo-500: #06b6d4;
+  --color-indigo-600: #0e7490;
+  --color-indigo-700: #155e75;
+  --color-indigo-800: #164e63;
+  --color-indigo-900: #083344;
+  --color-indigo-950: #04212c;
+  --color-violet-200: #c7d2fe;
+  --color-violet-300: #a5b4fc;
+  --color-violet-400: #818cf8;
+  --color-violet-500: #6366f1;
+  --color-violet-600: #4f46e5;
+  --color-violet-700: #4338ca;
+}
+
+:root[data-color-scheme="obsidian"] {
+  --pp-accent: #eab308;
+  --pp-accent-strong: #ca8a04;
+  --pp-accent-secondary: #d97706;
+  --pp-accent-glow: rgba(234, 179, 8, 0.28);
+  --pp-accent-glow-2: rgba(217, 119, 6, 0.22);
+  --pp-bg-light: #f8f6ee;
+  --pp-bg-dark: #09090b;
+  --pp-bg-tint-light: rgba(202, 138, 4, 0.10);
+  --pp-bg-tint-dark: rgba(234, 179, 8, 0.12);
+  --color-indigo-50: #fefce8;
+  --color-indigo-100: #fef9c3;
+  --color-indigo-200: #fef08a;
+  --color-indigo-300: #fde047;
+  --color-indigo-400: #facc15;
+  --color-indigo-500: #eab308;
+  --color-indigo-600: #ca8a04;
+  --color-indigo-700: #a16207;
+  --color-indigo-800: #854d0e;
+  --color-indigo-900: #713f12;
+  --color-indigo-950: #422006;
+  --color-violet-200: #fde68a;
+  --color-violet-300: #fcd34d;
+  --color-violet-400: #fbbf24;
+  --color-violet-500: #f59e0b;
+  --color-violet-600: #d97706;
+  --color-violet-700: #b45309;
+}
+
+.pp-app-bg {
+  background-color: var(--pp-bg-light);
+  background-image:
+    radial-gradient(900px circle at 12% 0%, var(--pp-bg-tint-light), transparent 58%),
+    radial-gradient(760px circle at 92% 18%, var(--pp-bg-tint-light), transparent 55%);
+  transition: background-color 360ms ease;
+}
+
+.dark .pp-app-bg {
+  background-color: var(--pp-bg-dark);
+  background-image:
+    radial-gradient(980px circle at 14% 0%, var(--pp-bg-tint-dark), transparent 55%),
+    radial-gradient(840px circle at 90% 16%, color-mix(in srgb, var(--pp-accent-secondary) 13%, transparent), transparent 56%);
+}
+
+/* ==================== "Why Teams Trust It" Hover Lighting ==================== */
+.trust-section-interactive {
+  position: relative;
+  overflow: hidden;
+  transition: background-color 450ms ease, border-color 450ms ease;
+}
+
+.trust-section-interactive::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(640px circle at var(--trust-mx, 50%) var(--trust-my, 50%), var(--pp-accent-glow), transparent 62%),
+    linear-gradient(125deg, color-mix(in srgb, var(--pp-accent) 8%, transparent), transparent 45%, color-mix(in srgb, var(--pp-accent-secondary) 8%, transparent));
+  transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.trust-section-interactive:hover::before {
+  opacity: 1;
+}
+
+/* ==================== Taller 3D Flip Team Cards + Spotlight ==================== */
+.flip-card-scene {
+  perspective: 1200px;
+}
+
+.flip-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flip-card-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-card-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-card-back {
+  transform: rotateY(180deg);
+}
+
+.team-card-spotlight {
+  position: relative;
+  overflow: hidden;
+}
+
+.team-card-spotlight::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    320px circle at var(--card-mx, 50%) var(--card-my, 50%),
+    var(--pp-accent-glow),
+    transparent 68%
+  );
+  transition: opacity 320ms ease;
+}
+
+.team-card-spotlight:hover::before {
+  opacity: 0.72;
+}
+
+/* ==================== Roaming Robot Companion ==================== */
+@keyframes companionBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.companion-bob {
+  will-change: transform;
+  animation: companionBob 3.4s ease-in-out infinite;
+}
+
+@keyframes soundBar {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.companion-sound-bar {
+  transform-origin: bottom;
+  animation: soundBar 0.7s ease-in-out infinite;
+}
+
+@keyframes companionBlink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.14);
+  }
+}
+
+.companion-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: companionBlink 4.6s ease-in-out infinite;
+}
+
+@keyframes ppShieldBob {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3.5px) rotate(-1.6deg);
+  }
+}
+
+.pp-shield-bob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ppShieldBob 3.1s ease-in-out infinite;
+}
+
+@keyframes ppMouthTalk {
+  0%, 100% {
+    transform: scaleY(0.86) scaleX(0.95);
+  }
+  50% {
+    transform: scaleY(1.24) scaleX(1.03);
+  }
+}
+
+.pp-mouth-talk {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ppMouthTalk 0.28s ease-in-out infinite;
+}
+
+@keyframes ppThrusterPulse {
+  0%, 100% {
+    opacity: 0.92;
+    transform: scaleX(1);
+  }
+  50% {
+    opacity: 0.58;
+    transform: scaleX(1.08);
+  }
+}
+
+.pp-thruster-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ppThrusterPulse 2.1s ease-in-out infinite;
+}
+
+@keyframes ppWaveArm {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-10deg);
+  }
+}
+
+.pp-arm-speaking {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: ppWaveArm 0.7s ease-in-out infinite;
+}
+
+/* ==================== Continuous Department Marquee Strip ==================== */
+@keyframes ppMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.pp-marquee-viewport {
+  position: relative;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%);
+}
+
+.pp-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: ppMarquee 32s linear infinite;
+}
+
+.pp-marquee-viewport:hover .pp-marquee-track {
+  animation-play-state: paused;
+}
