@@ -2,7 +2,7 @@
 from datetime import date, datetime
 from uuid import uuid4
 
-from sqlalchemy import CHAR, String, Date, Boolean, DateTime, func
+from sqlalchemy import CHAR, String, Date, Boolean, DateTime, JSON, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -13,6 +13,10 @@ class Policy(Base):
 
     id: Mapped[str] = mapped_column(
         CHAR(36), primary_key=True, default=lambda: str(uuid4())
+    )
+
+    code: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
     )
 
     name: Mapped[str] = mapped_column(
@@ -27,6 +31,10 @@ class Policy(Base):
         String(20), default="1.0", nullable=False
     )
 
+    tags: Mapped[list | None] = mapped_column(
+        JSON, nullable=True
+    )
+
     effective_date: Mapped[date | None] = mapped_column(
         Date, nullable=True
     )
@@ -37,4 +45,8 @@ class Policy(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now()
+    )
+
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, server_default=func.now(), onupdate=func.now()
     )

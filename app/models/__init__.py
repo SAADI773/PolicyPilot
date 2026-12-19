@@ -5,3 +5,9 @@ from app.models.evaluation import Evaluation
 from app.models.policy_chunk import PolicyChunk
 from app.models.violation import Violation
 from app.models.reasoning_step import ReasoningStep
+from app.models.studio import (
+    StudioAgent,
+    StudioAuditEntry,
+    StudioDocument,
+    StudioRule,
+)

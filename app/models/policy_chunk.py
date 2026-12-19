@@ -24,8 +24,28 @@ class PolicyChunk(Base):
         String(100), nullable=True
     )
 
+    title: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+
     content: Mapped[str] = mapped_column(
         Text, nullable=False
+    )
+
+    keywords: Mapped[list | None] = mapped_column(
+        JSON, nullable=True
+    )
+
+    compliant_template: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+
+    rationale: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+
+    severity: Mapped[str | None] = mapped_column(
+        String(20), nullable=True
     )
 
     embedding: Mapped[dict | list | None] = mapped_column(

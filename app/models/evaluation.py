@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from sqlalchemy import (
     CHAR, String, Integer, Text, DateTime,
-    ForeignKey, Enum, func
+    ForeignKey, Enum, JSON, func
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -29,12 +29,24 @@ class Evaluation(Base):
     )
 
     result: Mapped[str | None] = mapped_column(
-        Enum("compliant", "non_compliant", "needs_review"),
+        String(20),
         nullable=True
+    )
+
+    compliance_score: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+
+    verification_hash: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
     )
 
     summary: Mapped[str | None] = mapped_column(
         Text, nullable=True
+    )
+
+    agent_messages: Mapped[list | None] = mapped_column(
+        JSON, nullable=True
     )
 
     model_name: Mapped[str | None] = mapped_column(

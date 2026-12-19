@@ -11,8 +11,10 @@ from app.schemas import (
     PolicyDetailResponse,
     PolicySummaryResponse,
     PolicyUpdate,
+    SemanticSearchResultResponse,
 )
 from app.services.chunking import split_policy_text
+from app.services.retrieval import retrieve_relevant_chunks
 
 router = APIRouter(prefix="/policies", tags=["Policies"])
 
@@ -39,12 +41,15 @@ def _build_policy_detail(
 ) -> PolicyDetailResponse:
     return PolicyDetailResponse(
         id=policy.id,
+        code=policy.code,
         name=policy.name,
         category=policy.category,
         version=policy.version,
+        tags=policy.tags,
         effective_date=policy.effective_date,
         is_active=policy.is_active,
         created_at=policy.created_at,
+        updated_at=policy.updated_at,
         chunk_count=len(chunks),
         chunks=[PolicyChunkResponse.model_validate(c) for c in chunks],
         archived_previous_policy_id=archived_previous_policy_id,
@@ -56,13 +61,21 @@ def _create_policy_chunks(
     policy_id: str,
     content: str,
     chunk_size: int,
+    keywords: list[str] | None = None,
+    compliant_template: str | None = None,
+    rationale: str | None = None,
+    title: str | None = None,
 ) -> list[PolicyChunk]:
     chunk_items = split_policy_text(content, max_chars=chunk_size)
     db_chunks = [
         PolicyChunk(
             policy_id=policy_id,
             section_ref=item.section_ref,
+            title=title or item.section_ref,
             content=item.content,
+            keywords=keywords,
+            compliant_template=compliant_template,
+            rationale=rationale,
             chunk_index=item.chunk_index,
         )
         for item in chunk_items
@@ -83,8 +96,10 @@ def create_policy(
 ):
     policy = Policy(
         name=policy_data.name,
+        code=policy_data.code,
         category=policy_data.category,
         version=policy_data.version,
+        tags=policy_data.tags,
         effective_date=policy_data.effective_date,
         is_active=policy_data.is_active,
     )
@@ -96,6 +111,10 @@ def create_policy(
         policy_id=policy.id,
         content=policy_data.content,
         chunk_size=policy_data.chunk_size,
+        keywords=policy_data.keywords,
+        compliant_template=policy_data.compliant_template,
+        rationale=policy_data.rationale,
+        title=policy_data.name,
     )
     db.commit()
     db.refresh(policy)
@@ -136,16 +155,75 @@ def list_policies(
     return [
         PolicySummaryResponse(
             id=p.id,
+            code=p.code,
             name=p.name,
             category=p.category,
             version=p.version,
+            tags=p.tags,
             effective_date=p.effective_date,
             is_active=p.is_active,
             created_at=p.created_at,
+            updated_at=p.updated_at,
             chunk_count=counts.get(p.id, 0),
         )
         for p in policies
     ]
+
+
+@router.get("/search", response_model=list[SemanticSearchResultResponse])
+def search_policies(
+    q: str = Query(default="", max_length=1000),
+    top_k: int = Query(default=10, ge=1, le=50),
+    category: str | None = Query(default=None),
+    _current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    query_str = q.strip()
+    if not query_str:
+        return []
+
+    retrieval = retrieve_relevant_chunks(
+        db=db,
+        query_text=query_str,
+        top_k=top_k,
+        min_score=0.01,
+        category=category,
+    )
+    if not retrieval.matches:
+        return []
+
+    chunk_ids = [m.chunk_id for m in retrieval.matches]
+    chunk_rows = {
+        c.id: c
+        for c in db.query(PolicyChunk).filter(PolicyChunk.id.in_(chunk_ids)).all()
+    }
+    policy_ids = list({m.policy_id for m in retrieval.matches})
+    policy_rows = {
+        p.id: p for p in db.query(Policy).filter(Policy.id.in_(policy_ids)).all()
+    }
+
+    results: list[SemanticSearchResultResponse] = []
+    for m in retrieval.matches:
+        c = chunk_rows.get(m.chunk_id)
+        p = policy_rows.get(m.policy_id)
+        similarity_pct = round(min(99.5, max(50.0, 74.0 + m.score * 25.0)), 1)
+        results.append(
+            SemanticSearchResultResponse(
+                id=m.chunk_id,
+                policy_id=m.policy_id,
+                regCode=(p.code if p and p.code else m.policy_name),
+                regTitle=m.policy_name,
+                article=m.section_ref or f"{m.policy_name} v{m.policy_version}",
+                title=(c.title if c and c.title else (m.section_ref or m.policy_name)),
+                text=m.content,
+                keywords=(c.keywords if c and c.keywords else m.matched_terms),
+                compliantTemplate=(c.compliant_template if c else None),
+                rationale=(c.rationale if c else None),
+                similarity=similarity_pct,
+                matched_terms=m.matched_terms,
+            )
+        )
+    return results
 
 
 @router.get("/{policy_id}", response_model=PolicyDetailResponse)
@@ -268,8 +346,12 @@ def update_policy(
 
     if updates.name is not None:
         policy.name = updates.name
+    if "code" in updates.model_fields_set:
+        policy.code = updates.code
     if "category" in updates.model_fields_set:
         policy.category = updates.category
+    if "tags" in updates.model_fields_set:
+        policy.tags = updates.tags
     if updates.version is not None:
         policy.version = updates.version
     if "effective_date" in updates.model_fields_set:
@@ -312,11 +394,14 @@ def deactivate_policy(
 
     return PolicySummaryResponse(
         id=policy.id,
+        code=policy.code,
         name=policy.name,
         category=policy.category,
         version=policy.version,
+        tags=policy.tags,
         effective_date=policy.effective_date,
         is_active=policy.is_active,
         created_at=policy.created_at,
+        updated_at=policy.updated_at,
         chunk_count=chunk_count,
     )

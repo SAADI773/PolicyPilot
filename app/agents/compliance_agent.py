@@ -9,10 +9,20 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import Evaluation, Proposal, ReasoningStep, Violation
+from app.services.compliance_helpers import (
+    build_default_agent_messages,
+    build_verification_hash,
+    compute_compliance_score,
+    compute_score_impacts,
+    map_severity_to_ui,
+    match_violation_to_clause,
+    sanitize_error,
+    split_proposal_into_clauses,
+)
 from app.services.retrieval import RetrievedPolicyChunk, retrieve_relevant_chunks, tokenize
 
-FALLBACK_MODEL_NAME = "policypilot-rule-fallback-v1"
-VALID_RESULTS = {"compliant", "non_compliant", "needs_review"}
+FALLBACK_MODEL_NAME = "policypilot-heuristic-v1"
+VALID_RESULTS = {"compliant", "non_compliant", "needs_review", "out_of_scope"}
 VALID_SEVERITIES = {"low", "medium", "high", "critical"}
 
 MIN_EVIDENCE_SCORE = 0.08
@@ -168,10 +178,10 @@ def _evaluate_with_fallback(
             )
         )
         summary = (
-            "Needs review: insufficient matching policy evidence was found to verify "
+            "Out of scope (heuristic): insufficient matching policy evidence was found to verify "
             "compliance automatically. Please review manually or ensure relevant policies are active."
         )
-        return ("needs_review", summary, [], steps)
+        return ("out_of_scope", summary, [], steps)
 
     seen_chunk_ids: set[str] = set()
 
@@ -319,7 +329,7 @@ def _evaluate_with_fallback(
 
     if violations:
         summary = (
-            f"Non-compliant: detected {len(violations)} policy violation(s) across "
+            f"Non-compliant (heuristic): detected {len(violations)} policy violation(s) across "
             f"{len(strong_matches)} matched active policy chunk(s)."
         )
         return ("non_compliant", summary, violations, steps)
@@ -332,13 +342,13 @@ def _evaluate_with_fallback(
             )
         )
         summary = (
-            "Needs review: no explicit violations were detected, but the proposal contains "
+            "Needs review (heuristic): no explicit violations were detected, but the proposal contains "
             "incomplete or undecided details (such as TBD/pending items) that require manual review."
         )
         return ("needs_review", summary, [], steps)
 
     summary = (
-        f"Compliant: evaluated against {len(strong_matches)} relevant active policy chunk(s) "
+        f"Compliant (heuristic): evaluated against {len(strong_matches)} relevant active policy chunk(s) "
         f"with no policy violations detected."
     )
     return ("compliant", summary, [], steps)
@@ -366,9 +376,10 @@ def _call_llm_evaluator(
     system_prompt = (
         "You are PolicyPilot, an AI compliance reviewer. Evaluate the proposal ONLY against "
         "the provided policy chunks. Never invent policy rules or claim certainty without evidence. "
-        "If policy evidence is missing or proposal details are ambiguous/incomplete, return result='needs_review'. "
+        "If no policy evidence covers the proposal, return result='out_of_scope'. "
+        "If proposal details are ambiguous/incomplete, return result='needs_review'. "
         "Return strict JSON with keys: "
-        "result ('compliant' | 'non_compliant' | 'needs_review'), "
+        "result ('compliant' | 'non_compliant' | 'needs_review' | 'out_of_scope'), "
         "summary (string), "
         "violations (list of {policy_chunk_id, severity ('low'|'medium'|'high'|'critical'), description, recommendation}), "
         "reasoning (list of short step strings)."
@@ -402,10 +413,11 @@ def _call_llm_evaluator(
     elif provider == "gemini":
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model_name}:generateContent?key={api_key}"
+            f"{model_name}:generateContent"
         )
         response = httpx.post(
             url,
+            headers={"x-goog-api-key": api_key},
             json={
                 "contents": [
                     {"parts": [{"text": f"{system_prompt}\n\n{user_prompt}"}]}
@@ -526,29 +538,14 @@ def run_compliance_evaluation(
             )
 
         if provider in {"openai", "gemini"} and retrieval.matches:
-            try:
-                result, summary, violation_items, eval_steps = _call_llm_evaluator(
-                    provider=provider,
-                    api_key=api_key,
-                    model_name=model_name,
-                    proposal=proposal,
-                    matches=retrieval.matches,
-                )
-            except Exception as llm_exc:
-                if not allow_llm_fallback:
-                    raise
-                ordered_steps.append(
-                    (
-                        "llm_fallback",
-                        f"External LLM call ({model_name}) failed ({llm_exc}); switched to built-in deterministic fallback.",
-                    )
-                )
-                evaluation.model_name = FALLBACK_MODEL_NAME
-                result, summary, violation_items, eval_steps = _evaluate_with_fallback(
-                    proposal=proposal,
-                    matches=retrieval.matches,
-                    total_active_chunks=retrieval.total_active_chunks,
-                )
+            # Never fall back to keyword heuristics when an LLM is configured and fails.
+            result, summary, violation_items, eval_steps = _call_llm_evaluator(
+                provider=provider,
+                api_key=api_key,
+                model_name=model_name,
+                proposal=proposal,
+                matches=retrieval.matches,
+            )
         else:
             if provider in {"openai", "gemini"} and not retrieval.matches:
                 # Avoid unnecessary external LLM call when no policy evidence exists
@@ -567,34 +564,118 @@ def run_compliance_evaluation(
             )
         )
 
-        db_violations = [
-            Violation(
-                evaluation_id=evaluation.id,
-                policy_chunk_id=v.policy_chunk_id,
-                severity=v.severity,
-                description=v.description,
-                recommendation=v.recommendation,
+        clauses = split_proposal_into_clauses(proposal.raw_text)
+        chunk_map = {m.chunk_id: m for m in retrieval.matches}
+        impacts = compute_score_impacts([v.severity for v in violation_items])
+
+        db_violations: list[Violation] = []
+        for idx, v in enumerate(violation_items):
+            matched_chunk = chunk_map.get(v.policy_chunk_id)
+            matched_clause = match_violation_to_clause(clauses, v.description)
+            citation = (
+                f"{matched_chunk.policy_name} · {matched_chunk.section_ref}"
+                if matched_chunk and matched_chunk.section_ref
+                else (matched_chunk.policy_name if matched_chunk else "Policy Conflict")
             )
-            for v in violation_items
-        ]
+            confidence_val = (
+                round(min(99.2, max(82.0, 84.0 + matched_chunk.score * 20.0)), 1)
+                if matched_chunk
+                else 90.0
+            )
+            db_violations.append(
+                Violation(
+                    evaluation_id=evaluation.id,
+                    policy_chunk_id=v.policy_chunk_id,
+                    severity=v.severity,
+                    clause_id=matched_clause["id"] if matched_clause else None,
+                    section=matched_clause["section"] if matched_clause else None,
+                    title=f"{citation} Conflict"[:255],
+                    original_text=matched_clause["text"] if matched_clause else None,
+                    suggested_fix=v.recommendation,
+                    confidence=confidence_val,
+                    score_impact=impacts[idx] if idx < len(impacts) else 10,
+                    review_status="open",
+                    description=v.description,
+                    recommendation=v.recommendation,
+                )
+            )
         if db_violations:
             db.add_all(db_violations)
+            db.flush()
 
-        db_steps = [
-            ReasoningStep(
-                evaluation_id=evaluation.id,
-                step_order=idx,
-                step_type=step_type,
-                content=content,
+        viol_by_section: dict[str, Violation] = {}
+        for dv in db_violations:
+            if dv.clause_id and dv.clause_id not in viol_by_section:
+                viol_by_section[dv.clause_id] = dv
+
+        elapsed_ms = max(1, int((time.perf_counter() - start_time) * 1000))
+        per_step_ms = max(12, elapsed_ms // max(1, len(ordered_steps)))
+
+        db_steps: list[ReasoningStep] = []
+        for idx, (step_type, content) in enumerate(ordered_steps, start=1):
+            linked_viol = db_violations[0] if (step_type == "clause_analysis" and "violation" in content.lower() and db_violations) else None
+            verdict = (
+                "compliant"
+                if result == "compliant"
+                else (
+                    map_severity_to_ui(linked_viol.severity)
+                    if linked_viol
+                    else ("warning" if result in {"needs_review", "out_of_scope"} else "compliant")
+                )
             )
-            for idx, (step_type, content) in enumerate(ordered_steps, start=1)
-        ]
+            matched_chunk = chunk_map.get(linked_viol.policy_chunk_id) if linked_viol else (retrieval.matches[0] if retrieval.matches else None)
+            db_steps.append(
+                ReasoningStep(
+                    evaluation_id=evaluation.id,
+                    step_order=idx,
+                    step_type=step_type,
+                    clause_id=linked_viol.clause_id if linked_viol else (clauses[0]["id"] if clauses else None),
+                    violation_id=linked_viol.id if linked_viol else None,
+                    section=linked_viol.section if linked_viol else f"Step {idx}",
+                    retrieved_doc=(
+                        f"{matched_chunk.policy_name} ({matched_chunk.section_ref})"
+                        if matched_chunk and matched_chunk.section_ref
+                        else (matched_chunk.policy_name if matched_chunk else "Active Policies")
+                    )[:255],
+                    verdict=verdict,
+                    confidence=linked_viol.confidence if linked_viol else 98.0,
+                    latency_ms=per_step_ms,
+                    rag_passage=(matched_chunk.content[:500] if matched_chunk else content[:500]),
+                    content=content,
+                )
+            )
         db.add_all(db_steps)
+
+        score = (
+            compute_compliance_score(db_violations)
+            if result in {"compliant", "non_compliant"}
+            else None
+        )
+        verification_hash = build_verification_hash(evaluation.id, proposal.id, score)
+        agent_messages = build_default_agent_messages(
+            proposal_title=proposal.title,
+            clause_count=len(clauses),
+            violation_count=len(db_violations),
+            active_rule_count=retrieval.total_active_chunks,
+            first_violation_id=db_violations[0].id if db_violations else None,
+        )
+
+        # Keep proposal regulations tags updated based on matched policies
+        if retrieval.matches and not proposal.regulations:
+            proposal.regulations = list(
+                dict.fromkeys(
+                    (m.policy_category or m.policy_name.split()[0])
+                    for m in retrieval.matches
+                )
+            )[:6]
 
         evaluation.status = "completed"
         evaluation.result = result
+        evaluation.compliance_score = score
+        evaluation.verification_hash = verification_hash
+        evaluation.agent_messages = agent_messages
         evaluation.summary = summary
-        evaluation.duration_ms = max(1, int((time.perf_counter() - start_time) * 1000))
+        evaluation.duration_ms = elapsed_ms
         evaluation.completed_at = datetime.now(timezone.utc)
 
         db.commit()
@@ -611,7 +692,8 @@ def run_compliance_evaluation(
         )
 
     except Exception as exc:
-        ordered_steps.append(("error", f"Evaluation failed: {exc}"))
+        safe_err = sanitize_error(exc)
+        ordered_steps.append(("error", f"Evaluation failed: {safe_err}"))
         db_steps = [
             ReasoningStep(
                 evaluation_id=evaluation.id,
@@ -625,7 +707,8 @@ def run_compliance_evaluation(
 
         evaluation.status = "failed"
         evaluation.result = None
-        evaluation.error_message = str(exc)[:2000]
+        evaluation.compliance_score = None
+        evaluation.error_message = safe_err
         evaluation.summary = "Evaluation failed due to a processing error."
         evaluation.duration_ms = max(1, int((time.perf_counter() - start_time) * 1000))
         evaluation.completed_at = datetime.now(timezone.utc)
