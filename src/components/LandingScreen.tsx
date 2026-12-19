@@ -362,10 +362,12 @@ export function LandingScreen({
     <div className="min-h-screen relative overflow-hidden pp-app-bg text-slate-900 dark:text-slate-100">
       {/* Ambient background */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -top-56 -left-44 h-[560px] w-[560px] rounded-full bg-indigo-500/25 blur-[130px] animate-blob" />
-        <div className="absolute top-1/4 -right-36 h-[520px] w-[520px] rounded-full bg-violet-600/20 blur-[130px] animate-blob-slow" />
-        <div className="absolute bottom-0 left-1/3 h-[420px] w-[420px] rounded-full bg-cyan-400/10 blur-[120px] animate-blob-slow" />
-        <div className="hero-grid absolute inset-0 opacity-70" />
+        <div className="opacity-45 dark:opacity-100">
+          <div className="absolute -top-56 -left-44 h-[560px] w-[560px] rounded-full bg-indigo-500/25 blur-[130px] animate-blob" />
+          <div className="absolute top-1/4 -right-36 h-[520px] w-[520px] rounded-full bg-violet-600/20 blur-[130px] animate-blob-slow" />
+          <div className="absolute bottom-0 left-1/3 h-[420px] w-[420px] rounded-full bg-cyan-400/10 blur-[120px] animate-blob-slow" />
+        </div>
+        <div className="hero-grid absolute inset-0 opacity-75 dark:opacity-70" />
       </div>
 
       {/* Header */}

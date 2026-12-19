@@ -290,17 +290,25 @@
 
 .hero-grid {
   background-image:
-    linear-gradient(to right, rgb(99 102 241 / 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(99 102 241 / 0.07) 1px, transparent 1px);
+    linear-gradient(to right, rgb(51 65 85 / 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(51 65 85 / 0.08) 1px, transparent 1px);
   background-size: 56px 56px;
   mask-image: radial-gradient(ellipse 75% 60% at 50% 35%, black 20%, transparent 78%);
   -webkit-mask-image: radial-gradient(ellipse 75% 60% at 50% 35%, black 20%, transparent 78%);
 }
 
+.dark .hero-grid {
+  background-image:
+    linear-gradient(to right, rgb(99 102 241 / 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(99 102 241 / 0.07) 1px, transparent 1px);
+}
+
 .surface-card {
-  border: 1px solid rgb(226 232 240);
-  background: rgb(255 255 255 / 0.92);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+  border: 1px solid var(--pp-border-light, #c8d0de);
+  background: var(--pp-surface-light, #f2f4f8);
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.06),
+    0 8px 20px -14px rgb(15 23 42 / 0.16);
 }
 
 .dark .surface-card {
@@ -483,11 +491,14 @@
   --pp-accent: #6366f1;
   --pp-accent-strong: #4f46e5;
   --pp-accent-secondary: #7c3aed;
-  --pp-accent-glow: rgba(99, 102, 241, 0.28);
-  --pp-accent-glow-2: rgba(139, 92, 246, 0.22);
-  --pp-bg-light: #f6f7fb;
+  --pp-accent-glow: rgba(99, 102, 241, 0.24);
+  --pp-accent-glow-2: rgba(139, 92, 246, 0.18);
+  --pp-bg-light: #e4e8f0;
+  --pp-surface-light: #f2f4f8;
+  --pp-surface-muted-light: #e9edf4;
+  --pp-border-light: #c8d0de;
   --pp-bg-dark: #060913;
-  --pp-bg-tint-light: rgba(99, 102, 241, 0.08);
+  --pp-bg-tint-light: rgba(79, 70, 229, 0.07);
   --pp-bg-tint-dark: rgba(99, 102, 241, 0.14);
 }
 
@@ -495,11 +506,14 @@
   --pp-accent: #10b981;
   --pp-accent-strong: #059669;
   --pp-accent-secondary: #0d9488;
-  --pp-accent-glow: rgba(16, 185, 129, 0.28);
-  --pp-accent-glow-2: rgba(20, 184, 166, 0.22);
-  --pp-bg-light: #effaf5;
+  --pp-accent-glow: rgba(16, 185, 129, 0.24);
+  --pp-accent-glow-2: rgba(20, 184, 166, 0.18);
+  --pp-bg-light: #dce9e3;
+  --pp-surface-light: #eef5f1;
+  --pp-surface-muted-light: #e2ece7;
+  --pp-border-light: #bfd1c8;
   --pp-bg-dark: #041612;
-  --pp-bg-tint-light: rgba(16, 185, 129, 0.11);
+  --pp-bg-tint-light: rgba(5, 150, 105, 0.08);
   --pp-bg-tint-dark: rgba(16, 185, 129, 0.16);
   --color-indigo-50: #ecfdf5;
   --color-indigo-100: #d1fae5;
@@ -524,11 +538,14 @@
   --pp-accent: #0ea5e9;
   --pp-accent-strong: #0284c7;
   --pp-accent-secondary: #2563eb;
-  --pp-accent-glow: rgba(14, 165, 233, 0.30);
-  --pp-accent-glow-2: rgba(37, 99, 235, 0.22);
-  --pp-bg-light: #edf7fc;
+  --pp-accent-glow: rgba(14, 165, 233, 0.25);
+  --pp-accent-glow-2: rgba(37, 99, 235, 0.18);
+  --pp-bg-light: #dce8f0;
+  --pp-surface-light: #edf4f8;
+  --pp-surface-muted-light: #e1ebf2;
+  --pp-border-light: #beccd8;
   --pp-bg-dark: #041222;
-  --pp-bg-tint-light: rgba(14, 165, 233, 0.12);
+  --pp-bg-tint-light: rgba(2, 132, 199, 0.08);
   --pp-bg-tint-dark: rgba(14, 165, 233, 0.18);
   --color-indigo-50: #f0f9ff;
   --color-indigo-100: #e0f2fe;
@@ -553,11 +570,14 @@
   --pp-accent: #f59e0b;
   --pp-accent-strong: #d97706;
   --pp-accent-secondary: #ea580c;
-  --pp-accent-glow: rgba(245, 158, 11, 0.28);
-  --pp-accent-glow-2: rgba(234, 88, 12, 0.22);
-  --pp-bg-light: #fdf6ea;
+  --pp-accent-glow: rgba(217, 119, 6, 0.24);
+  --pp-accent-glow-2: rgba(234, 88, 12, 0.18);
+  --pp-bg-light: #ece3d3;
+  --pp-surface-light: #f6f1e7;
+  --pp-surface-muted-light: #ede6d8;
+  --pp-border-light: #d4c6af;
   --pp-bg-dark: #180f06;
-  --pp-bg-tint-light: rgba(245, 158, 11, 0.11);
+  --pp-bg-tint-light: rgba(217, 119, 6, 0.08);
   --pp-bg-tint-dark: rgba(245, 158, 11, 0.16);
   --color-indigo-50: #fffbeb;
   --color-indigo-100: #fef3c7;
@@ -582,11 +602,14 @@
   --pp-accent: #f43f5e;
   --pp-accent-strong: #e11d48;
   --pp-accent-secondary: #c026d3;
-  --pp-accent-glow: rgba(244, 63, 94, 0.28);
-  --pp-accent-glow-2: rgba(192, 38, 211, 0.22);
-  --pp-bg-light: #fdf1f4;
+  --pp-accent-glow: rgba(225, 29, 72, 0.22);
+  --pp-accent-glow-2: rgba(192, 38, 211, 0.18);
+  --pp-bg-light: #ece0e5;
+  --pp-surface-light: #f6eef1;
+  --pp-surface-muted-light: #ede3e7;
+  --pp-border-light: #d3bfc7;
   --pp-bg-dark: #180711;
-  --pp-bg-tint-light: rgba(244, 63, 94, 0.10);
+  --pp-bg-tint-light: rgba(225, 29, 72, 0.07);
   --pp-bg-tint-dark: rgba(244, 63, 94, 0.16);
   --color-indigo-50: #fff1f2;
   --color-indigo-100: #ffe4e6;
@@ -611,11 +634,14 @@
   --pp-accent: #64748b;
   --pp-accent-strong: #334155;
   --pp-accent-secondary: #0284c7;
-  --pp-accent-glow: rgba(100, 116, 139, 0.30);
-  --pp-accent-glow-2: rgba(14, 165, 233, 0.22);
-  --pp-bg-light: #eef2f6;
+  --pp-accent-glow: rgba(71, 85, 105, 0.24);
+  --pp-accent-glow-2: rgba(14, 165, 233, 0.18);
+  --pp-bg-light: #dde3eb;
+  --pp-surface-light: #edf1f6;
+  --pp-surface-muted-light: #e3e8ef;
+  --pp-border-light: #c2cbd8;
   --pp-bg-dark: #0b111b;
-  --pp-bg-tint-light: rgba(100, 116, 139, 0.11);
+  --pp-bg-tint-light: rgba(51, 65, 85, 0.08);
   --pp-bg-tint-dark: rgba(56, 189, 248, 0.10);
   --color-indigo-50: #f1f5f9;
   --color-indigo-100: #e2e8f0;
@@ -640,11 +666,14 @@
   --pp-accent: #a855f7;
   --pp-accent-strong: #9333ea;
   --pp-accent-secondary: #06b6d4;
-  --pp-accent-glow: rgba(168, 85, 247, 0.34);
-  --pp-accent-glow-2: rgba(6, 182, 212, 0.24);
-  --pp-bg-light: #f4f0fd;
+  --pp-accent-glow: rgba(147, 51, 234, 0.25);
+  --pp-accent-glow-2: rgba(6, 182, 212, 0.18);
+  --pp-bg-light: #e4dff0;
+  --pp-surface-light: #f1eef7;
+  --pp-surface-muted-light: #e7e3f1;
+  --pp-border-light: #c9c0dc;
   --pp-bg-dark: #0d0620;
-  --pp-bg-tint-light: rgba(147, 51, 234, 0.11);
+  --pp-bg-tint-light: rgba(126, 34, 206, 0.08);
   --pp-bg-tint-dark: rgba(168, 85, 247, 0.19);
   --color-indigo-50: #faf5ff;
   --color-indigo-100: #f3e8ff;
@@ -669,11 +698,14 @@
   --pp-accent: #b45309;
   --pp-accent-strong: #92400e;
   --pp-accent-secondary: #0f766e;
-  --pp-accent-glow: rgba(180, 83, 9, 0.26);
-  --pp-accent-glow-2: rgba(15, 118, 110, 0.22);
-  --pp-bg-light: #f7f1e3;
+  --pp-accent-glow: rgba(180, 83, 9, 0.22);
+  --pp-accent-glow-2: rgba(15, 118, 110, 0.18);
+  --pp-bg-light: #e8e0cf;
+  --pp-surface-light: #f4efe4;
+  --pp-surface-muted-light: #eae3d4;
+  --pp-border-light: #cfc3ad;
   --pp-bg-dark: #14120d;
-  --pp-bg-tint-light: rgba(180, 83, 9, 0.10);
+  --pp-bg-tint-light: rgba(146, 64, 14, 0.08);
   --pp-bg-tint-dark: rgba(217, 119, 6, 0.13);
   --color-indigo-50: #fefce8;
   --color-indigo-100: #fef3c7;
@@ -698,11 +730,14 @@
   --pp-accent: #0891b2;
   --pp-accent-strong: #0e7490;
   --pp-accent-secondary: #4f46e5;
-  --pp-accent-glow: rgba(8, 145, 178, 0.30);
-  --pp-accent-glow-2: rgba(79, 70, 229, 0.22);
-  --pp-bg-light: #eaf2f7;
+  --pp-accent-glow: rgba(14, 116, 144, 0.24);
+  --pp-accent-glow-2: rgba(79, 70, 229, 0.18);
+  --pp-bg-light: #dae5ec;
+  --pp-surface-light: #edf3f7;
+  --pp-surface-muted-light: #e1ebf1;
+  --pp-border-light: #bdcdd8;
   --pp-bg-dark: #0e1621;
-  --pp-bg-tint-light: rgba(8, 145, 178, 0.11);
+  --pp-bg-tint-light: rgba(14, 116, 144, 0.08);
   --pp-bg-tint-dark: rgba(14, 116, 144, 0.19);
   --color-indigo-50: #ecfeff;
   --color-indigo-100: #cffafe;
@@ -727,11 +762,14 @@
   --pp-accent: #eab308;
   --pp-accent-strong: #ca8a04;
   --pp-accent-secondary: #d97706;
-  --pp-accent-glow: rgba(234, 179, 8, 0.28);
-  --pp-accent-glow-2: rgba(217, 119, 6, 0.22);
-  --pp-bg-light: #f8f6ee;
+  --pp-accent-glow: rgba(202, 138, 4, 0.24);
+  --pp-accent-glow-2: rgba(217, 119, 6, 0.18);
+  --pp-bg-light: #e7e4da;
+  --pp-surface-light: #f3f1ea;
+  --pp-surface-muted-light: #e9e6dc;
+  --pp-border-light: #ccc7b8;
   --pp-bg-dark: #09090b;
-  --pp-bg-tint-light: rgba(202, 138, 4, 0.10);
+  --pp-bg-tint-light: rgba(161, 98, 7, 0.08);
   --pp-bg-tint-dark: rgba(234, 179, 8, 0.12);
   --color-indigo-50: #fefce8;
   --color-indigo-100: #fef9c3;
@@ -755,8 +793,9 @@
 .pp-app-bg {
   background-color: var(--pp-bg-light);
   background-image:
-    radial-gradient(900px circle at 12% 0%, var(--pp-bg-tint-light), transparent 58%),
-    radial-gradient(760px circle at 92% 18%, var(--pp-bg-tint-light), transparent 55%);
+    radial-gradient(920px circle at 12% 0%, var(--pp-bg-tint-light), transparent 58%),
+    radial-gradient(780px circle at 92% 18%, color-mix(in srgb, var(--pp-accent-secondary) 7%, transparent), transparent 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, transparent 240px);
   transition: background-color 360ms ease;
 }
 
@@ -765,6 +804,109 @@
   background-image:
     radial-gradient(980px circle at 14% 0%, var(--pp-bg-tint-dark), transparent 55%),
     radial-gradient(840px circle at 90% 16%, color-mix(in srgb, var(--pp-accent-secondary) 13%, transparent), transparent 56%);
+}
+
+/* ==================== Executive Soft-Light Surface Harmony ==================== */
+/* Softens stark #fff glare in light mode while leaving text-white and dark mode untouched. */
+html:not(.dark) .bg-white {
+  background-color: var(--pp-surface-light);
+}
+
+html:not(.dark) .bg-white\/95 {
+  background-color: color-mix(in srgb, var(--pp-surface-light) 95%, transparent);
+}
+
+html:not(.dark) .bg-white\/90 {
+  background-color: color-mix(in srgb, var(--pp-surface-light) 92%, transparent);
+}
+
+html:not(.dark) .bg-white\/88 {
+  background-color: color-mix(in srgb, var(--pp-surface-light) 90%, transparent);
+}
+
+html:not(.dark) .bg-white\/85 {
+  background-color: color-mix(in srgb, var(--pp-surface-light) 88%, transparent);
+}
+
+html:not(.dark) .bg-white\/80 {
+  background-color: color-mix(in srgb, var(--pp-surface-light) 84%, transparent);
+}
+
+html:not(.dark) .bg-white\/75 {
+  background-color: color-mix(in srgb, var(--pp-surface-light) 80%, transparent);
+}
+
+html:not(.dark) .bg-white\/70 {
+  background-color: color-mix(in srgb, var(--pp-surface-light) 74%, transparent);
+}
+
+html:not(.dark) .bg-white\/65 {
+  background-color: color-mix(in srgb, var(--pp-surface-light) 68%, transparent);
+}
+
+html:not(.dark) .bg-white\/60 {
+  background-color: color-mix(in srgb, var(--pp-surface-light) 64%, transparent);
+}
+
+html:not(.dark) .bg-white\/50 {
+  background-color: color-mix(in srgb, var(--pp-surface-muted-light) 55%, transparent);
+}
+
+html:not(.dark) .bg-white\/45 {
+  background-color: color-mix(in srgb, var(--pp-surface-muted-light) 50%, transparent);
+}
+
+html:not(.dark) .bg-white\/40 {
+  background-color: color-mix(in srgb, var(--pp-surface-muted-light) 44%, transparent);
+}
+
+html:not(.dark) .bg-slate-50 {
+  background-color: var(--pp-surface-muted-light);
+}
+
+html:not(.dark) .bg-slate-50\/95,
+html:not(.dark) .bg-slate-50\/90,
+html:not(.dark) .bg-slate-50\/80,
+html:not(.dark) .bg-slate-50\/70,
+html:not(.dark) .bg-slate-50\/60,
+html:not(.dark) .bg-slate-50\/50 {
+  background-color: color-mix(in srgb, var(--pp-surface-muted-light) 85%, transparent);
+}
+
+html:not(.dark) .border-slate-200,
+html:not(.dark) .border-slate-200\/90,
+html:not(.dark) .border-slate-200\/85,
+html:not(.dark) .border-slate-200\/80 {
+  border-color: var(--pp-border-light);
+}
+
+html:not(.dark) .border-slate-200\/70,
+html:not(.dark) .border-slate-200\/60 {
+  border-color: color-mix(in srgb, var(--pp-border-light) 82%, transparent);
+}
+
+html:not(.dark) header {
+  box-shadow: 0 1px 0 rgb(15 23 42 / 0.04), 0 8px 24px -18px rgb(15 23 42 / 0.18);
+}
+
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.bg-transparent),
+html:not(.dark) textarea:not(.bg-transparent),
+html:not(.dark) select:not(.bg-transparent) {
+  background-color: var(--pp-surface-light);
+  border-color: var(--pp-border-light);
+}
+
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"])::placeholder,
+html:not(.dark) textarea::placeholder {
+  color: #64748b;
+}
+
+html:not(.dark) ::-webkit-scrollbar-thumb {
+  background: rgb(71 85 105 / 0.32);
+}
+
+html:not(.dark) ::-webkit-scrollbar-thumb:hover {
+  background: rgb(71 85 105 / 0.52);
 }
 
 /* ==================== "Why Teams Trust It" Hover Lighting ==================== */
