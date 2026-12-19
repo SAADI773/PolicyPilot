@@ -394,11 +394,10 @@ def main(argv: list[str] | None = None, session_factory=None) -> int:
 
     if session_factory is None:
         from app import models as _models  # noqa: F401
-        from app.database import Base, SessionLocal, engine
-        from app.migrations import ensure_schema_columns
+        from app.database import SessionLocal, engine
+        from app.migrations import run_migrations
 
-        Base.metadata.create_all(bind=engine)
-        ensure_schema_columns(engine)
+        run_migrations(engine)
         session_factory = SessionLocal
 
     db = session_factory()

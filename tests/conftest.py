@@ -25,13 +25,16 @@ os.environ["DB_SSL_ENABLED"] = "false"
 os.environ["DB_SSL_CA"] = ""
 os.environ["DB_HOST"] = "localhost"
 os.environ["DB_PORT"] = "3306"
+os.environ["APP_ENV"] = "testing"
+os.environ["JWT_SECRET_KEY"] = "test-only-isolated-jwt-secret-key-0123456789"
 
 import app.database as app_database  # noqa: E402
 import app.main as app_main  # noqa: E402
 from app import models as _models  # noqa: E402, F401 - register all ORM models
 from app.config import settings  # noqa: E402
-from app.database import Base, get_db  # noqa: E402
-from app.migrations import ensure_schema_columns  # noqa: E402
+from app.database import get_db  # noqa: E402
+from app.migrations import run_migrations  # noqa: E402
+from app.rate_limit import reset_rate_limiter  # noqa: E402
 
 
 def _cleanup_bootstrap_db() -> None:
@@ -44,16 +47,12 @@ def _cleanup_bootstrap_db() -> None:
 
 atexit.register(_cleanup_bootstrap_db)
 
-# Also ensure a deterministic test-safe secret >= 32 bytes if the env secret is short.
-if len(settings.jwt_secret_key) < 32:
-    settings.jwt_secret_key = "test-only-isolated-jwt-secret-key-0123456789"
-
 
 @pytest.fixture(autouse=True)
 def isolated_db(monkeypatch):
     """Create a fresh temp SQLite database for every test and patch all DB hooks.
 
-    - Calls ``Base.metadata.create_all`` + ``ensure_schema_columns``.
+    - Runs Alembic migrations (``run_migrations``) to head on a clean SQLite DB.
     - Overrides FastAPI ``get_db`` dependency.
     - Patches ``app.database.engine``, ``app.database.SessionLocal``, and
       ``app.main.engine`` so direct callers also hit the isolated SQLite DB.
@@ -67,8 +66,7 @@ def isolated_db(monkeypatch):
         connect_args={"check_same_thread": False},
     )
     TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-    Base.metadata.create_all(bind=engine)
-    ensure_schema_columns(engine)
+    run_migrations(engine)
 
     def override_get_db():
         db = TestingSession()
@@ -82,9 +80,11 @@ def isolated_db(monkeypatch):
     monkeypatch.setattr(app_main, "engine", engine)
     app_main.app.dependency_overrides[get_db] = override_get_db
 
+    reset_rate_limiter()
     try:
         yield TestingSession
     finally:
+        reset_rate_limiter()
         app_main.app.dependency_overrides.clear()
         engine.dispose()
         Path(db_path).unlink(missing_ok=True)

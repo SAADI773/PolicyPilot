@@ -3,9 +3,13 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from pwdlib import PasswordHash
 
-from app.config import settings
+from app.config import settings, validate_jwt_secret_key
 
 password_hash = PasswordHash.recommended()
+
+
+def _get_jwt_secret_key() -> str:
+    return validate_jwt_secret_key(settings.jwt_secret_key)
 
 
 def hash_password(password: str) -> str:
@@ -34,7 +38,7 @@ def create_access_token(
     }
     return jwt.encode(
         payload,
-        settings.jwt_secret_key,
+        _get_jwt_secret_key(),
         algorithm=settings.jwt_algorithm,
     )
 
@@ -43,6 +47,6 @@ def decode_access_token(token: str) -> dict:
     """Decode and validate a JWT access token."""
     return jwt.decode(
         token,
-        settings.jwt_secret_key,
+        _get_jwt_secret_key(),
         algorithms=[settings.jwt_algorithm],
     )

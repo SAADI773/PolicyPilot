@@ -1,12 +1,15 @@
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app import models  # noqa: F401 - register SQLAlchemy models before create_all
+from app import models  # noqa: F401 - register SQLAlchemy models
 from app.config import settings
-from app.database import Base, engine, get_db
-from app.migrations import ensure_schema_columns
+from app.database import engine, get_db
+from app.logging_config import REQUEST_ID_HEADER, RequestLoggingMiddleware, configure_logging
+from app.migrations import run_migrations
 from app.routers.account import router as account_router
 from app.routers.auth import router as auth_router
 from app.routers.dashboard import router as dashboard_router
@@ -16,10 +19,22 @@ from app.routers.proposals import router as proposals_router
 from app.routers.rules import router as rules_router
 from app.routers.studio import router as studio_router
 
+
+configure_logging(settings.log_level)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    configure_logging(settings.log_level)
+    run_migrations(engine)
+    yield
+
+
 app = FastAPI(
     title="PolicyPilot API",
     description="AI-assisted compliance review. Not a substitute for legal advice.",
     version="0.2.0",
+    lifespan=lifespan,
 )
 
 cors_origins = settings.cors_origins_list
@@ -30,13 +45,9 @@ app.add_middleware(
     allow_credentials=not allow_all_origins,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[REQUEST_ID_HEADER],
 )
-
-
-@app.on_event("startup")
-def create_tables():
-    Base.metadata.create_all(bind=engine)
-    ensure_schema_columns(engine)
+app.add_middleware(RequestLoggingMiddleware)
 
 
 @app.get("/")

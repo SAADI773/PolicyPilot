@@ -1,13 +1,40 @@
+import logging
 from pathlib import Path
+import secrets
 from urllib.parse import quote_plus
 
-from pydantic import Field
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+MIN_JWT_SECRET_BYTES = 32
+_DEVELOPMENT_ENVS = frozenset({"dev", "development", "local"})
+
+logger = logging.getLogger(__name__)
+
+
+def validate_jwt_secret_key(secret: str) -> str:
+    """Validate that a JWT secret is non-empty and at least 32 UTF-8 bytes."""
+    cleaned = (secret or "").strip()
+    if not cleaned:
+        raise ValueError(
+            f"JWT_SECRET_KEY must be set (minimum {MIN_JWT_SECRET_BYTES} UTF-8 bytes)."
+        )
+    secret_bytes = len(cleaned.encode("utf-8"))
+    if secret_bytes < MIN_JWT_SECRET_BYTES:
+        raise ValueError(
+            f"JWT_SECRET_KEY must be at least {MIN_JWT_SECRET_BYTES} UTF-8 bytes "
+            f"(got {secret_bytes})."
+        )
+    return cleaned
 
 
 class Settings(BaseSettings):
+    app_env: str = Field(
+        default="production",
+        validation_alias=AliasChoices("APP_ENV", "ENVIRONMENT"),
+    )
+
     db_host: str = "localhost"
     db_port: int = 3306
     db_user: str = "root"
@@ -21,9 +48,18 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
-    jwt_secret_key: str = "change-this-secret-key-in-env"
+    jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+
+    rate_limit_enabled: bool = True
+    trust_proxy_headers: bool = False
+    rate_limit_login_max_requests: int = Field(default=10, ge=1)
+    rate_limit_login_window_seconds: int = Field(default=60, ge=1)
+    rate_limit_register_max_requests: int = Field(default=5, ge=1)
+    rate_limit_register_window_seconds: int = Field(default=60, ge=1)
+    rate_limit_evaluate_max_requests: int = Field(default=10, ge=1)
+    rate_limit_evaluate_window_seconds: int = Field(default=60, ge=1)
 
     llm_provider: str = "auto"  # auto | openai | gemini | fallback
     llm_api_key: str = ""
@@ -32,11 +68,40 @@ class Settings(BaseSettings):
     llm_model: str = ""
     llm_timeout_seconds: int = 30
 
+    log_level: str = "INFO"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore",
         populate_by_name=True,
+        hide_input_in_errors=True,
     )
+
+    @property
+    def is_development(self) -> bool:
+        return self.app_env.strip().lower() in _DEVELOPMENT_ENVS
+
+    @model_validator(mode="after")
+    def validate_jwt_secret(self) -> "Settings":
+        raw_secret = (self.jwt_secret_key or "").strip()
+        if not raw_secret:
+            if self.is_development:
+                logger.warning(
+                    "JWT_SECRET_KEY is not set; using an ephemeral secret for "
+                    "development (%s). Set JWT_SECRET_KEY to at least %d UTF-8 bytes "
+                    "for persistent tokens.",
+                    self.app_env,
+                    MIN_JWT_SECRET_BYTES,
+                )
+                self.jwt_secret_key = secrets.token_urlsafe(MIN_JWT_SECRET_BYTES)
+                return self
+            raise ValueError(
+                f"JWT_SECRET_KEY must be set outside development "
+                f"(minimum {MIN_JWT_SECRET_BYTES} UTF-8 bytes)."
+            )
+
+        self.jwt_secret_key = validate_jwt_secret_key(raw_secret)
+        return self
 
     @property
     def database_url(self) -> str:

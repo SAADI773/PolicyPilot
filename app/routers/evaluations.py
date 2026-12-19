@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.agents.compliance_agent import run_compliance_evaluation
 from app.database import get_db
 from app.dependencies import get_current_user
+from app.rate_limit import rate_limit_evaluate
 from app.models import (
     Evaluation,
     Policy,
@@ -197,6 +198,7 @@ def _build_evaluation_detail(
     "/proposals/{proposal_id}/evaluate",
     response_model=EvaluationDetailResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_evaluate)],
 )
 def evaluate_proposal(
     proposal_id: str,
@@ -226,6 +228,7 @@ def evaluate_proposal(
     "/proposals/evaluate",
     response_model=EvaluationDetailResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_evaluate)],
 )
 def evaluate_proposal_inline(
     payload: InlineEvaluateProposalRequest,
@@ -576,6 +579,7 @@ def accept_all_fixes(
     "/evaluations/{evaluation_id}/reevaluate",
     response_model=EvaluationDetailResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_evaluate)],
 )
 def reevaluate_with_fixes(
     evaluation_id: str,
